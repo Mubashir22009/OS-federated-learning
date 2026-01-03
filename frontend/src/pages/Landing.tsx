@@ -16,19 +16,24 @@ const Landing: React.FC = () => {
 
             {/* Navigation */}
             <header className="sticky top-0 z-50 w-full backdrop-blur-md bg-white/70 dark:bg-[#111618]/80 border-b border-[#f0f3f5] dark:border-gray-800">
-                <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="w-full px-4 sm:px-6 lg:px-8">
                     <div className="flex h-16 items-center justify-between">
-                        <div className="flex items-center gap-3">
+                        {/* Logo - Far Left */}
+                        <div className="flex items-center gap-3 flex-shrink-0">
                             <div className="size-8 text-primary">
                                 <span className="material-symbols-outlined !text-[32px]">nephrology</span>
                             </div>
                             <h2 className="text-xl font-bold tracking-tight text-text-main dark:text-white">Nephronication</h2>
                         </div>
-                        <nav className="hidden md:flex items-center gap-8">
+
+                        {/* Nav Links - Center (absolute positioned) */}
+                        <nav className="hidden md:flex items-center gap-8 absolute left-1/2 transform -translate-x-1/2">
                             <a className="text-sm font-medium text-text-sub dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors" href="#">About</a>
                             <a className="text-sm font-medium text-text-sub dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors" href="#">Contact</a>
                         </nav>
-                        <div>
+
+                        {/* Login Button - Far Right */}
+                        <div className="flex-shrink-0">
                             <Button
                                 size="sm"
                                 onClick={() => navigate('/auth')}
@@ -161,15 +166,18 @@ const Landing: React.FC = () => {
 
             {/* Footer */}
             <footer className="border-t border-[#f0f3f5] dark:border-gray-800 bg-white dark:bg-[#111618] mt-auto">
-                <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10">
+                <div className="w-full px-4 sm:px-6 lg:px-8 py-8 md:py-10">
                     <div className="flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
-                        <div className="flex items-center gap-2">
+                        {/* Logo & Copyright - Far Left */}
+                        <div className="flex items-center gap-2 flex-shrink-0">
                             <div className="size-6 text-text-sub dark:text-gray-500">
                                 <span className="material-symbols-outlined !text-[24px]">nephrology</span>
                             </div>
                             <p className="text-text-sub dark:text-gray-500 text-sm font-normal">© 2024 Nephronication. All rights reserved.</p>
                         </div>
-                        <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8">
+
+                        {/* Links - Far Right */}
+                        <div className="flex flex-wrap items-center justify-center md:justify-end gap-6 md:gap-8 flex-shrink-0">
                             <a className="text-text-sub dark:text-gray-400 hover:text-primary text-sm transition-colors" href="#">Privacy Policy</a>
                             <a className="text-text-sub dark:text-gray-400 hover:text-primary text-sm transition-colors" href="#">Terms of Service</a>
                             <a className="text-text-sub dark:text-gray-400 hover:text-primary text-sm transition-colors" href="#">Support</a>

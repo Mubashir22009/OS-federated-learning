@@ -8,13 +8,25 @@ const Auth: React.FC = () => {
     const navigate = useNavigate();
     const { login, isLoading, error, clearError, isAuthenticated, user } = useAuth();
 
+    // Auth mode: 'signin' or 'signup'
+    const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+
     const [role, setRole] = useState<'patient' | 'doctor'>(
         (searchParams.get('role') as 'patient' | 'doctor') || 'patient'
     );
+
+    // Form fields
+    const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
+    const [agreeToTerms, setAgreeToTerms] = useState(false);
+
+    // Local validation error
+    const [validationError, setValidationError] = useState('');
 
     // Redirect if already authenticated
     useEffect(() => {
@@ -23,15 +35,61 @@ const Auth: React.FC = () => {
         }
     }, [isAuthenticated, user, navigate]);
 
+    // Clear errors when switching modes
+    const handleModeSwitch = (mode: 'signin' | 'signup') => {
+        setAuthMode(mode);
+        clearError();
+        setValidationError('');
+        setPassword('');
+        setConfirmPassword('');
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        try {
-            await login({ email, password, role });
-            navigate(role === 'doctor' ? '/doctor' : '/patient');
-        } catch {
-            // Error is handled in context
+        setValidationError('');
+
+        if (authMode === 'signup') {
+            // Validation for signup
+            if (!name.trim()) {
+                setValidationError('Please enter your full name');
+                return;
+            }
+            if (password.length < 8) {
+                setValidationError('Password must be at least 8 characters');
+                return;
+            }
+            if (password !== confirmPassword) {
+                setValidationError('Passwords do not match');
+                return;
+            }
+            if (!agreeToTerms) {
+                setValidationError('Please agree to the Terms of Service');
+                return;
+            }
+
+            // TODO: Call register API
+            // For now, simulate registration success and switch to login
+            try {
+                // await authService.register({ name, email, password, role });
+                // For demo, just switch to signin
+                handleModeSwitch('signin');
+                setValidationError('');
+                // Show success message (in real app, this would be a toast)
+            } catch {
+                // Error handled in context
+            }
+        } else {
+            // Sign in
+            try {
+                await login({ email, password, role });
+                navigate(role === 'doctor' ? '/doctor' : '/patient');
+            } catch {
+                // Error is handled in context
+            }
         }
     };
+
+    const displayError = validationError || error;
 
     return (
         <div className="flex min-h-screen w-full flex-row overflow-hidden bg-white dark:bg-background-dark font-display">
@@ -56,13 +114,21 @@ const Auth: React.FC = () => {
                         <div className="rounded-2xl bg-white/10 p-6 backdrop-blur-md border border-white/20">
                             <div className="mb-4 flex items-center gap-2 text-primary">
                                 <span className="material-symbols-outlined filled">verified</span>
-                                <span className="text-sm font-bold uppercase tracking-wider text-white">AI Analysis</span>
+                                <span className="text-sm font-bold uppercase tracking-wider text-white">
+                                    {authMode === 'signin' ? 'AI Analysis' : 'Join Today'}
+                                </span>
                             </div>
                             <h1 className="text-4xl font-black leading-tight tracking-[-0.033em] lg:text-5xl">
-                                98% Accuracy in Early Detection
+                                {authMode === 'signin'
+                                    ? '98% Accuracy in Early Detection'
+                                    : 'Start Your Health Journey Today'
+                                }
                             </h1>
                             <p className="mt-4 text-lg font-medium leading-relaxed text-white/90">
-                                Empowering patients and doctors with real-time AI-driven insights for better kidney health outcomes.
+                                {authMode === 'signin'
+                                    ? 'Empowering patients and doctors with real-time AI-driven insights for better kidney health outcomes.'
+                                    : 'Join thousands of patients and doctors using AI-powered kidney health monitoring. Sign up in seconds.'
+                                }
                             </p>
                         </div>
 
@@ -109,10 +175,13 @@ const Auth: React.FC = () => {
                     {/* Page Heading */}
                     <div className="flex flex-col gap-2">
                         <h2 className="text-3xl font-black leading-tight tracking-tight text-text-main dark:text-white sm:text-4xl">
-                            Welcome Back
+                            {authMode === 'signin' ? 'Welcome Back' : 'Create Account'}
                         </h2>
                         <p className="text-base font-normal text-text-sub dark:text-gray-400">
-                            Please enter your details to access your dashboard.
+                            {authMode === 'signin'
+                                ? 'Please enter your details to access your dashboard.'
+                                : 'Fill in your details to create your free account.'
+                            }
                         </p>
                     </div>
 
@@ -124,11 +193,11 @@ const Auth: React.FC = () => {
                                 name="role"
                                 value="patient"
                                 checked={role === 'patient'}
-                                onChange={() => { setRole('patient'); clearError(); }}
+                                onChange={() => { setRole('patient'); clearError(); setValidationError(''); }}
                                 className="sr-only"
                             />
                             <span className="material-symbols-outlined mr-2 text-[18px]">personal_injury</span>
-                            Patient Login
+                            {authMode === 'signin' ? 'Patient Login' : 'I am a Patient'}
                         </label>
                         <label className={`flex flex-1 cursor-pointer items-center justify-center rounded-lg py-2.5 text-sm font-medium transition-all ${role === 'doctor' ? 'bg-white text-primary shadow-sm dark:bg-[#2c404a]' : 'text-gray-500 dark:text-gray-400'}`}>
                             <input
@@ -136,16 +205,29 @@ const Auth: React.FC = () => {
                                 name="role"
                                 value="doctor"
                                 checked={role === 'doctor'}
-                                onChange={() => { setRole('doctor'); clearError(); }}
+                                onChange={() => { setRole('doctor'); clearError(); setValidationError(''); }}
                                 className="sr-only"
                             />
                             <span className="material-symbols-outlined mr-2 text-[18px]">stethoscope</span>
-                            Doctor Login
+                            {authMode === 'signin' ? 'Doctor Login' : 'I am a Doctor'}
                         </label>
                     </div>
 
                     {/* Form */}
                     <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+                        {/* Full Name Field (Sign Up only) */}
+                        {authMode === 'signup' && (
+                            <Input
+                                label="Full Name"
+                                type="text"
+                                placeholder="Enter your full name"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                icon={<span className="material-symbols-outlined">person</span>}
+                                required
+                            />
+                        )}
+
                         {/* Email Field */}
                         <Input
                             label="Email Address"
@@ -161,14 +243,18 @@ const Auth: React.FC = () => {
                         <div className="flex flex-col gap-1.5">
                             <div className="flex items-center justify-between">
                                 <label className="text-sm font-medium text-text-main dark:text-white">Password</label>
+                                {authMode === 'signin' && (
+                                    <a className="text-xs font-semibold text-primary hover:text-blue-600" href="#">Forgot Password?</a>
+                                )}
                             </div>
                             <div className="relative">
                                 <input
                                     type={showPassword ? 'text' : 'password'}
-                                    placeholder="Enter your password"
+                                    placeholder={authMode === 'signin' ? 'Enter your password' : 'Create a strong password'}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     required
+                                    minLength={authMode === 'signup' ? 8 : undefined}
                                     className="w-full rounded-xl border border-[#dbe2e6] bg-white px-4 py-3.5 text-base text-text-main placeholder:text-text-sub focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary dark:border-gray-700 dark:bg-card-dark dark:text-white pr-12"
                                 />
                                 <button
@@ -181,27 +267,73 @@ const Auth: React.FC = () => {
                                     </span>
                                 </button>
                             </div>
-
-                            {/* Error Message */}
-                            {error && (
-                                <div className="mt-1 flex items-center gap-1 text-sm text-red-500 font-medium">
-                                    <span className="material-symbols-outlined text-[16px] filled">error</span>
-                                    <span>{error}</span>
-                                </div>
+                            {authMode === 'signup' && (
+                                <p className="text-xs text-text-sub dark:text-gray-500">Must be at least 8 characters</p>
                             )}
                         </div>
 
+                        {/* Confirm Password Field (Sign Up only) */}
+                        {authMode === 'signup' && (
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-sm font-medium text-text-main dark:text-white">Confirm Password</label>
+                                <div className="relative">
+                                    <input
+                                        type={showConfirmPassword ? 'text' : 'password'}
+                                        placeholder="Re-enter your password"
+                                        value={confirmPassword}
+                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        required
+                                        className="w-full rounded-xl border border-[#dbe2e6] bg-white px-4 py-3.5 text-base text-text-main placeholder:text-text-sub focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary dark:border-gray-700 dark:bg-card-dark dark:text-white pr-12"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-text-sub hover:text-text-main dark:hover:text-white"
+                                    >
+                                        <span className="material-symbols-outlined text-[20px]">
+                                            {showConfirmPassword ? 'visibility_off' : 'visibility'}
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Error Message */}
+                        {displayError && (
+                            <div className="flex items-center gap-2 text-sm text-red-500 font-medium bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">
+                                <span className="material-symbols-outlined text-[18px] filled">error</span>
+                                <span>{displayError}</span>
+                            </div>
+                        )}
+
+                        {/* Remember Me / Terms */}
                         <div className="flex items-center justify-between">
-                            <label className="flex items-center gap-2 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={rememberMe}
-                                    onChange={(e) => setRememberMe(e.target.checked)}
-                                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary dark:bg-card-dark dark:border-gray-600"
-                                />
-                                <span className="text-sm text-text-sub dark:text-gray-400">Remember me</span>
-                            </label>
-                            <a className="text-sm font-semibold text-primary hover:text-blue-600" href="#">Forgot Password?</a>
+                            {authMode === 'signin' ? (
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={rememberMe}
+                                        onChange={(e) => setRememberMe(e.target.checked)}
+                                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary dark:bg-card-dark dark:border-gray-600"
+                                    />
+                                    <span className="text-sm text-text-sub dark:text-gray-400">Remember me</span>
+                                </label>
+                            ) : (
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={agreeToTerms}
+                                        onChange={(e) => setAgreeToTerms(e.target.checked)}
+                                        className="h-4 w-4 mt-0.5 rounded border-gray-300 text-primary focus:ring-primary dark:bg-card-dark dark:border-gray-600"
+                                    />
+                                    <span className="text-sm text-text-sub dark:text-gray-400">
+                                        I agree to the{' '}
+                                        <a href="#" className="text-primary hover:underline font-medium">Terms of Service</a>
+                                        {' '}and{' '}
+                                        <a href="#" className="text-primary hover:underline font-medium">Privacy Policy</a>
+                                    </span>
+                                </label>
+                            )}
                         </div>
 
                         {/* Submit Button */}
@@ -212,7 +344,7 @@ const Auth: React.FC = () => {
                             className="w-full"
                             rightIcon={!isLoading && <span className="material-symbols-outlined text-[20px] transition-transform group-hover:translate-x-1">arrow_forward</span>}
                         >
-                            Access Dashboard
+                            {authMode === 'signin' ? 'Access Dashboard' : 'Create Account'}
                         </Button>
 
                         {/* Divider */}
@@ -241,10 +373,31 @@ const Auth: React.FC = () => {
                         </Button>
                     </form>
 
-                    {/* Footer Sign Up Link */}
+                    {/* Footer Sign Up/Sign In Link */}
                     <div className="text-center text-sm text-text-sub dark:text-gray-400">
-                        Don't have an account?{' '}
-                        <a className="font-bold text-primary hover:text-blue-600 hover:underline" href="#">Sign up for free</a>
+                        {authMode === 'signin' ? (
+                            <>
+                                Don't have an account?{' '}
+                                <button
+                                    type="button"
+                                    onClick={() => handleModeSwitch('signup')}
+                                    className="font-bold text-primary hover:text-blue-600 hover:underline"
+                                >
+                                    Sign up for free
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                Already have an account?{' '}
+                                <button
+                                    type="button"
+                                    onClick={() => handleModeSwitch('signin')}
+                                    className="font-bold text-primary hover:text-blue-600 hover:underline"
+                                >
+                                    Sign in instead
+                                </button>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
