@@ -1,0 +1,4 @@
+export { default as Landing } from './Landing';
+export { default as Auth } from './Auth';
+export { default as PatientDashboard } from './PatientDashboard';
+export { default as DoctorDashboard } from './DoctorDashboard';
