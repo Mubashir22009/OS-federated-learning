@@ -78,3 +78,7 @@ backend/app/routes/analysis.py.backup
 
 # HTML
 HTML
+
+# Dataset Archives (Large Zip Files)
+*.zip
+CKDupdated-*.zip
