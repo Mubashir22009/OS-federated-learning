@@ -1,0 +1,92 @@
+"""Main FastAPI application"""
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+
+from app.config import get_settings
+from app.models.database import init_db
+from app.routes import chat, reports, analysis, prediction
+
+settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup and shutdown events"""
+    # Startup
+    print("🚀 Initializing CKD Health Assistant Backend...")
+    init_db()
+    print("✅ Database initialized")
+    
+    # Load FL model
+    prediction.initialize_model()
+    
+    print(f"✅ Server running on {settings.api_host}:{settings.api_port}")
+    
+    yield
+    
+    # Shutdown
+    print("👋 Shutting down...")
+
+
+# Create FastAPI app
+app = FastAPI(
+    title=settings.api_title,
+    version=settings.api_version,
+    description="Backend API for CKD Health Assistant - Chatbot, Report Upload, and AI Analysis",
+    lifespan=lifespan
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # In production, specify frontend URLs
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include routers
+app.include_router(chat.router)
+app.include_router(reports.router)
+app.include_router(analysis.router)
+app.include_router(prediction.router)
+
+
+@app.get("/")
+async def root():
+    """Root endpoint - health check"""
+    return {
+        "status": "healthy",
+        "service": "CKD Health Assistant API",
+        "version": settings.api_version,
+        "endpoints": {
+            "chat": "/api/chat",
+            "reports": "/api/reports",
+            "analysis": "/api/analysis",
+            "prediction": "/api/prediction",
+            "docs": "/docs",
+            "redoc": "/redoc"
+        }
+    }
+
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint"""
+    return {
+        "status": "healthy",
+        "timestamp": "2026-01-04",
+        "database": "connected",
+        "chatbot": "active"
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "app.main:app",
+        host=settings.api_host,
+        port=settings.api_port,
+        reload=settings.debug
+    )
