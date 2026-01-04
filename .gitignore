@@ -1,1 +1,80 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+backend/server.log
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+*.ipynb
+
+# Models (Large Files - 44MB+)
+*.pth
+*.pt
+*.h5
+*.ckpt
+backend/models/*.pth
+backend/models/*.pt
+
+# Datasets (Large Files - 2000 images)
+CKDupdated-20260103T220128Z-3-001/
+*/CKDupdated/
+dataset/
+data/
+
+# Uploads
+uploads/
+backend/uploads/
+
+# Temporary Files
+*.tmp
+*.temp
+tmp/
+temp/
+
+# OS Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Backup Files
+*.backup
+*.bak
+backend/app/routes/analysis.py.backup
+
+# HTML
 HTML
