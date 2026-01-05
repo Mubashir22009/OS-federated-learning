@@ -47,7 +47,7 @@ async def start_chat(
         # Create session in database
         db_session = ChatSession(
             session_id=result["session_id"],
-            user_id=user_id,
+            patient_id=request.user_id,
             started_at=datetime.utcnow(),
             status="active"
         )
@@ -99,7 +99,7 @@ async def send_message(
         if not db_session:
             raise HTTPException(status_code=404, detail="Session not found")
         
-        user_id = db_session.user_id
+        user_id = db_session.patient_id
         
         # Save user message
         user_msg = ChatMessage(
@@ -125,8 +125,8 @@ async def send_message(
         db.commit()
         
         return {
-            "session_id": session_id,
-            "user_message": message,
+            "session_id": request.session_id,
+            "user_message": request.message,
             "assistant_response": result["assistant_response"],
             "method_used": result["method_used"],  # "rag" or "rule_based"
             "has_documents": result["has_documents"],
