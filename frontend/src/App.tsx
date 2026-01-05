@@ -1,6 +1,10 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { Landing, Auth, PatientDashboard, DoctorDashboard } from './pages';
+import {
+  Landing, Auth, PatientDashboard, DoctorDashboard,
+  MyReports, AIAnalysis, MyQR, Settings,
+  DoctorPatients, ScanQR, ModelDashboard, DoctorSettings
+} from './pages';
 import './index.css';
 
 // Protected Route Component
@@ -68,10 +72,34 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/patient/*"
+        path="/patient/reports"
         element={
           <ProtectedRoute requiredRole="patient">
-            <PatientDashboard />
+            <MyReports />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/patient/analysis"
+        element={
+          <ProtectedRoute requiredRole="patient">
+            <AIAnalysis />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/patient/qr"
+        element={
+          <ProtectedRoute requiredRole="patient">
+            <MyQR />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/patient/settings"
+        element={
+          <ProtectedRoute requiredRole="patient">
+            <Settings />
           </ProtectedRoute>
         }
       />
@@ -86,10 +114,34 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/doctor/*"
+        path="/doctor/patients"
         element={
           <ProtectedRoute requiredRole="doctor">
-            <DoctorDashboard />
+            <DoctorPatients />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/doctor/scan"
+        element={
+          <ProtectedRoute requiredRole="doctor">
+            <ScanQR />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/doctor/model"
+        element={
+          <ProtectedRoute requiredRole="doctor">
+            <ModelDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/doctor/settings"
+        element={
+          <ProtectedRoute requiredRole="doctor">
+            <DoctorSettings />
           </ProtectedRoute>
         }
       />

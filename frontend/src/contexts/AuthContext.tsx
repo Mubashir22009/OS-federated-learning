@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
@@ -18,7 +18,7 @@ interface AuthContextType {
     error: string | null;
     login: (credentials: LoginCredentials) => Promise<void>;
     signup: (data: { email: string; password: string; name: string; role: 'patient' | 'doctor' }) => Promise<void>;
-    googleSignIn: () => Promise<void>;
+    googleSignIn: (role: 'patient' | 'doctor') => Promise<void>;
     logout: () => Promise<void>;
     clearError: () => void;
 }
@@ -30,14 +30,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    // Use ref to track pending role changes (prevents race conditions)
+    const pendingRoleRef = useRef<'patient' | 'doctor' | null>(null);
+
     // Map Firebase User to App User
     const mapUser = useCallback((firebaseUser: FirebaseUser, role?: 'patient' | 'doctor'): User => {
-        const storedRole = role || (localStorage.getItem('userRole') as 'patient' | 'doctor') || 'patient';
+        // Priority: explicit role > pending role > localStorage > default 'patient'
+        const resolvedRole = role ||
+            pendingRoleRef.current ||
+            (localStorage.getItem('userRole') as 'patient' | 'doctor') ||
+            'patient';
+
+        // Clear pending role after using it
+        if (pendingRoleRef.current) {
+            pendingRoleRef.current = null;
+        }
+
         return {
             id: firebaseUser.uid,
             email: firebaseUser.email || '',
             name: firebaseUser.displayName || 'User',
-            role: storedRole,
+            role: resolvedRole,
             profileImage: firebaseUser.photoURL || undefined,
             createdAt: firebaseUser.metadata.creationTime || new Date().toISOString(),
         };
@@ -67,15 +80,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, [mapUser]);
 
     const login = useCallback(async (credentials: LoginCredentials) => {
+        if (!auth) {
+            setError("Firebase authentication is not available");
+            return;
+        }
         setIsLoading(true);
         setError(null);
         try {
-            await signInWithEmailAndPassword(auth, credentials.email, credentials.password);
-            // Update role in local storage and state
+            // Set pending role BEFORE Firebase auth to prevent race condition
+            pendingRoleRef.current = credentials.role;
             localStorage.setItem('userRole', credentials.role);
-            // onAuthStateChanged will trigger and update the user state with the correct role
+
+            const userCredential = await signInWithEmailAndPassword(auth, credentials.email, credentials.password);
+
+            // Manually update user with correct role immediately
+            const mappedUser = mapUser(userCredential.user, credentials.role);
+            setUser(mappedUser);
         } catch (err: any) {
             console.error('Login error:', err);
+            pendingRoleRef.current = null;
             let message = 'Login failed. Please try again.';
             if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
                 message = 'Invalid email or password.';
@@ -87,20 +110,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [mapUser]);
 
     const signup = useCallback(async (data: { email: string; password: string; name: string; role: 'patient' | 'doctor' }) => {
+        if (!auth) {
+            setError("Firebase authentication is not available");
+            return;
+        }
         setIsLoading(true);
         setError(null);
         try {
+            // Set pending role BEFORE Firebase auth to prevent race condition
+            pendingRoleRef.current = data.role;
+            localStorage.setItem('userRole', data.role);
+
             const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
             await updateProfile(userCredential.user, {
                 displayName: data.name
             });
-            localStorage.setItem('userRole', data.role);
-            // onAuthStateChanged will handle the rest
+
+            // Manually update user with correct role immediately
+            const mappedUser = mapUser(userCredential.user, data.role);
+            setUser(mappedUser);
         } catch (err: any) {
             console.error('Signup error:', err);
+            pendingRoleRef.current = null;
             let message = 'Registration failed. Please try again.';
             if (err.code === 'auth/email-already-in-use') {
                 message = 'Email is already in use.';
@@ -112,27 +146,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [mapUser]);
 
-    const googleSignIn = useCallback(async () => {
+    const googleSignIn = useCallback(async (role: 'patient' | 'doctor') => {
+        if (!auth || !googleProvider) {
+            setError("Firebase authentication is not available");
+            return;
+        }
         setIsLoading(true);
         setError(null);
         try {
-            await signInWithPopup(auth, googleProvider);
-            // Default to patient for Google Sign In if no role exists
-            if (!localStorage.getItem('userRole')) {
-                localStorage.setItem('userRole', 'patient');
-            }
+            // Set pending role BEFORE Firebase auth to prevent race condition
+            pendingRoleRef.current = role;
+            localStorage.setItem('userRole', role);
+
+            const userCredential = await signInWithPopup(auth, googleProvider);
+
+            // Manually update user with correct role immediately
+            const mappedUser = mapUser(userCredential.user, role);
+            setUser(mappedUser);
         } catch (err: any) {
             console.error('Google Sign In error:', err);
+            pendingRoleRef.current = null;
             setError(err.message || 'Google Sign In failed.');
             throw err;
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [mapUser]);
 
     const logout = useCallback(async () => {
+        if (!auth) return;
         try {
             await signOut(auth);
             localStorage.removeItem('userRole');

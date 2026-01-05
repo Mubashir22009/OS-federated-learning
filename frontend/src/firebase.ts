@@ -1,5 +1,7 @@
 import { initializeApp } from "firebase/app";
+import type { FirebaseApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import type { Auth } from "firebase/auth";
 
 const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,9 +13,9 @@ const firebaseConfig = {
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
-let app;
-let auth;
-let googleProvider;
+let app: FirebaseApp | null = null;
+let auth: Auth | null = null;
+let googleProvider: GoogleAuthProvider | null = null;
 
 try {
     app = initializeApp(firebaseConfig);
@@ -23,9 +25,6 @@ try {
 } catch (error) {
     console.error("❌ Firebase initialization failed:", error);
     console.warn("⚠️ App will run in limited mode without authentication");
-    // Provide fallback values to prevent app crashes
-    auth = null as any;
-    googleProvider = null as any;
 }
 
 export { auth, googleProvider };
