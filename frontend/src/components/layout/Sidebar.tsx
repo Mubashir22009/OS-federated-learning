@@ -25,7 +25,7 @@ const doctorNavItems: NavItem[] = [
     { label: 'Dashboard', icon: 'dashboard', path: '/doctor' },
     { label: 'Patients', icon: 'group', path: '/doctor/patients' },
     { label: 'Scan QR', icon: 'qr_code_scanner', path: '/doctor/scan' },
-    { label: 'Model Dashboard', icon: 'model_training', path: '/doctor/models', badge: 'FL' },
+    { label: 'Model Dashboard', icon: 'model_training', path: '/doctor/model', badge: 'FL' },
     { label: 'Settings', icon: 'settings', path: '/doctor/settings' },
 ];
 
@@ -59,8 +59,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ role }) => {
                             <Link
                                 to={item.path}
                                 className={`group flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${isActive(item.path)
-                                        ? 'bg-primary/10 text-primary font-semibold'
-                                        : 'text-text-sub dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-text-main dark:hover:text-white'
+                                    ? 'bg-primary/10 text-primary font-semibold'
+                                    : 'text-text-sub dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-text-main dark:hover:text-white'
                                     }`}
                             >
                                 <span className={`material-symbols-outlined ${isActive(item.path) ? 'filled' : ''}`}>

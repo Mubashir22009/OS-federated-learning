@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Enable class-based dark mode toggle (instead of media query) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Custom Theme Configuration */
 @theme {
   /* Colors - Matching HTML Design */
