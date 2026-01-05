@@ -31,16 +31,23 @@ print(f"Total Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.2
 print(f"{'='*60}\n")
 
 # Settings
-DATA_PATH = r"/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/CKDupdated-20260103T220128Z-3-001/CKDupdated" 
+BASE_DATA_PATH = r"/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/CKDupdated-20260103T220128Z-3-001/CKDupdated" 
 CLIENT_ID = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+
+# Each client gets one hospital
+HOSPITAL_NAME = f"hospital_{CLIENT_ID + 1}"  # Client 0 -> hospital_1, Client 1 -> hospital_2, etc.
+DATA_PATH = os.path.join(BASE_DATA_PATH, HOSPITAL_NAME)
 
 # --- 2. PATH VERIFICATION ---
 if not os.path.exists(DATA_PATH):
     print(f"❌ ERROR: The path {DATA_PATH} does not exist.")
+    print(f"   Looking for: {DATA_PATH}")
     sys.exit()
 
+# Get data categories (cyst_up, Normal_up, stone_up, tumor_up)
 subfolders = [f for f in os.listdir(DATA_PATH) if os.path.isdir(os.path.join(DATA_PATH, f))]
-print(f"✅ Dataset Found! Classes: {subfolders}\n")
+print(f"\n🏥 Client {CLIENT_ID} assigned to: {HOSPITAL_NAME}")
+print(f"✅ Hospital Dataset Found! Categories: {sorted(subfolders)}\n")
 
 # --- 3. DATA LOADING ---
 transform = transforms.Compose([
@@ -50,30 +57,29 @@ transform = transforms.Compose([
 ])
 
 def load_data(partition_id):
+    """Load data from the assigned hospital folder"""
+    # Load all data from the hospital (all categories combined)
     full_dataset = ImageFolder(root=DATA_PATH, transform=transform)
     
-    print(f"\n📊 Dataset Info:")
+    print(f"\n📊 Dataset Info for Hospital {partition_id + 1}:")
     print(f"   Total samples: {len(full_dataset)}")
-    print(f"   Classes: {full_dataset.classes}")
+    print(f"   Categories: {full_dataset.classes}")
     
     # Count samples per class
     from collections import Counter
     all_labels = [label for _, label in full_dataset.samples]
     class_counts = Counter(all_labels)
     for cls_idx, count in sorted(class_counts.items()):
-        print(f"   Class {cls_idx} ({full_dataset.classes[cls_idx]}): {count} samples")
+        print(f"   Category {cls_idx} ({full_dataset.classes[cls_idx]}): {count} samples")
     
-    total_len = len(full_dataset)
-    part_len = total_len // 3
-    lengths = [part_len, part_len, total_len - (part_len * 2)]
+    # Use 80% for training, 20% for validation
+    train_size = int(0.8 * len(full_dataset))
+    val_size = len(full_dataset) - train_size
+    train_data, _ = random_split(full_dataset, [train_size, val_size], generator=torch.Generator().manual_seed(42))
     
-    silos = random_split(full_dataset, lengths, generator=torch.Generator().manual_seed(42))
-    local_data = silos[partition_id]
+    print(f"\n   Hospital {partition_id + 1} - Training samples: {len(train_data)}\n")
     
-    print(f"\n   Client {partition_id} partition: {len(local_data)} samples\n")
-    
-    # Increase batch size for lighter model
-    return DataLoader(local_data, batch_size=16, shuffle=True, num_workers=0, pin_memory=True)
+    return DataLoader(train_data, batch_size=16, shuffle=True, num_workers=0, pin_memory=True)
 
 # --- 4. MODEL SETUP ---
 # Model will be loaded on-demand and cleared after use
@@ -160,7 +166,7 @@ class CKDClient(fl.client.NumPyClient):
         model.train()
         
         print(f"\n{'='*60}")
-        print(f"🏃 Client {CLIENT_ID} Training on GPU")
+        print(f"🏃 {HOSPITAL_NAME.upper()} - Client {CLIENT_ID} Training on GPU")
         print(f"{'='*60}")
         
         total_loss = 0
@@ -208,6 +214,7 @@ class CKDClient(fl.client.NumPyClient):
 # --- 6. START CLIENT ---
 if __name__ == "__main__":
     print(f"🚀 Client {CLIENT_ID} connecting to FL Server...")
+    print(f"   Hospital Assignment: {HOSPITAL_NAME}")
     print(f"   Server: 127.0.0.1:8080")
     print(f"   Device: {DEVICE}\n")
     
