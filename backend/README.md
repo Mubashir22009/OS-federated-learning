@@ -1,15 +1,17 @@
 # CKD Health Assistant - Backend
 
-A FastAPI-based backend for the CKD Health Assistant application providing chatbot, report upload, and AI analysis services.
+A FastAPI-based backend for the CKD Health Assistant application providing chatbot, report upload, AI analysis, and RAG-powered medical Q&A services.
 
 ## Features
 
 ### ✅ Implemented
+- **RAG Chatbot**: Patient-specific medical report Q&A with document isolation
 - **Chatbot API**: Symptom analysis and test recommendations
-- **Report Upload**: Medical image upload and storage
-- **AI Analysis**: Image classification (ready for FL model integration)
+- **Report Upload**: Medical image and PDF upload with processing
+- **AI Analysis**: CT scan classification using Federated Learning model
 - **Database**: SQLite/PostgreSQL with SQLAlchemy ORM
 - **REST API**: Full CRUD operations with FastAPI
+- **FL Model Integration**: ResNet18 trained with Flower framework
 
 ### 🚧 To Be Added
 - QR code generation
@@ -34,6 +36,13 @@ Copy `.env.example` to `.env` and configure:
 cp .env.example .env
 ```
 
+**Important**: Add your Google Gemini API key for RAG chatbot:
+```env
+GOOGLE_API_KEY=your_google_api_key_here
+```
+
+Get your API key from: https://makersuite.google.com/app/apikey
+
 ### 3. Run the Server
 
 ```bash
@@ -45,6 +54,18 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 ## API Endpoints
+
+### RAG Chat Endpoints (New!)
+
+- `POST /api/rag-chat/start` - Start RAG-powered chat session
+- `POST /api/rag-chat/upload-report` - Upload medical PDF for RAG
+- `POST /api/rag-chat/message` - Ask questions about uploaded reports
+- `GET /api/rag-chat/documents/{user_id}` - Get user's document info
+- `GET /api/rag-chat/history/{session_id}` - Get chat history
+- `DELETE /api/rag-chat/clear-memory/{user_id}` - Clear conversation memory
+- `DELETE /api/rag-chat/delete-all-data/{user_id}` - Delete all user data
+
+See [RAG_DOCUMENTATION.md](./RAG_DOCUMENTATION.md) for detailed RAG system documentation.
 
 ### Chat Endpoints
 

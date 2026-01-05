@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from app.config import get_settings
 from app.models.database import init_db
-from app.routes import chat, reports, analysis, prediction
+from app.routes import reports, analysis, prediction, unified_chat
 
 settings = get_settings()
 
@@ -47,7 +47,7 @@ app.add_middleware(
 )
 
 # Include routers
-app.include_router(chat.router)
+app.include_router(unified_chat.router)
 app.include_router(reports.router)
 app.include_router(analysis.router)
 app.include_router(prediction.router)
@@ -61,12 +61,18 @@ async def root():
         "service": "CKD Health Assistant API",
         "version": settings.api_version,
         "endpoints": {
-            "chat": "/api/chat",
+            "chat": "/api/chat (Unified: RAG + Symptom Analysis)",
             "reports": "/api/reports",
             "analysis": "/api/analysis",
             "prediction": "/api/prediction",
             "docs": "/docs",
             "redoc": "/redoc"
+        },
+        "features": {
+            "rag_chatbot": "Enabled - Upload PDFs and ask questions",
+            "symptom_analysis": "Enabled - Describe symptoms for recommendations",
+            "ct_scan_analysis": "Enabled - Upload CT scans for diagnosis",
+            "intelligent_routing": "Enabled - Auto-switches between RAG and symptom analysis"
         }
     }
 

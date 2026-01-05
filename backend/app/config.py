@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     allowed_extensions: list = [".jpg", ".jpeg", ".png", ".pdf"]
     
+    # Google Gemini API Settings
+    google_api_key: str = ""
+    
+    # Tavily API Settings (for web search)
+    tavily_api_key: str = ""
+    
     class Config:
         env_file = ".env"
 
