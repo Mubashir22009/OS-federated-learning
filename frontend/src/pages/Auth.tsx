@@ -46,7 +46,7 @@ const Auth: React.FC = () => {
 
     const handleGoogleSignIn = async () => {
         try {
-            await googleSignIn();
+            await googleSignIn(role);
             // Navigation handled by useEffect
         } catch {
             // Error handled in context
