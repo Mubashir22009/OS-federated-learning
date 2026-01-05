@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 const Auth: React.FC = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const { login, isLoading, error, clearError, isAuthenticated, user } = useAuth();
+    const { login, signup, googleSignIn, isLoading, error, clearError, isAuthenticated, user } = useAuth();
 
     // Auth mode: 'signin' or 'signup'
     const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -44,6 +44,15 @@ const Auth: React.FC = () => {
         setConfirmPassword('');
     };
 
+    const handleGoogleSignIn = async () => {
+        try {
+            await googleSignIn();
+            // Navigation handled by useEffect
+        } catch {
+            // Error handled in context
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setValidationError('');
@@ -67,14 +76,9 @@ const Auth: React.FC = () => {
                 return;
             }
 
-            // TODO: Call register API
-            // For now, simulate registration success and switch to login
             try {
-                // await authService.register({ name, email, password, role });
-                // For demo, just switch to signin
-                handleModeSwitch('signin');
-                setValidationError('');
-                // Show success message (in real app, this would be a toast)
+                await signup({ name, email, password, role });
+                // Navigation handled by useEffect
             } catch {
                 // Error handled in context
             }
@@ -82,7 +86,7 @@ const Auth: React.FC = () => {
             // Sign in
             try {
                 await login({ email, password, role });
-                navigate(role === 'doctor' ? '/doctor' : '/patient');
+                // Navigation handled by useEffect
             } catch {
                 // Error is handled in context
             }
@@ -360,6 +364,7 @@ const Auth: React.FC = () => {
                             variant="secondary"
                             size="lg"
                             className="w-full"
+                            onClick={handleGoogleSignIn}
                             leftIcon={
                                 <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
