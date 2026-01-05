@@ -2,7 +2,6 @@
 import uuid
 from datetime import datetime
 from typing import List, Dict, Optional
-from app.chatbot.knowledge_base import INITIAL_PROMPTS, FOLLOW_UP_QUESTIONS
 
 
 class ConversationManager:
