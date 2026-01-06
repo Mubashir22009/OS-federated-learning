@@ -17,6 +17,7 @@ const patientNavItems: NavItem[] = [
     { label: 'Home', icon: 'home', path: '/patient' },
     { label: 'My Reports', icon: 'description', path: '/patient/reports' },
     { label: 'AI Analysis', icon: 'smart_toy', path: '/patient/analysis', badge: 'NEW' },
+    { label: 'AI Chatbot', icon: 'chat', path: '/patient/chatbot', badge: 'NEW' },
     { label: 'My QR', icon: 'qr_code_2', path: '/patient/qr' },
     { label: 'Settings', icon: 'settings', path: '/patient/settings' },
 ];
@@ -26,6 +27,7 @@ const doctorNavItems: NavItem[] = [
     { label: 'Patients', icon: 'group', path: '/doctor/patients' },
     { label: 'Scan QR', icon: 'qr_code_scanner', path: '/doctor/scan' },
     { label: 'Model Dashboard', icon: 'model_training', path: '/doctor/model', badge: 'FL' },
+    { label: 'AI Chatbot', icon: 'chat', path: '/doctor/chatbot', badge: 'NEW' },
     { label: 'Settings', icon: 'settings', path: '/doctor/settings' },
 ];
 

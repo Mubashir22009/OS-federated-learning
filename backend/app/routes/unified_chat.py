@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/chat", tags=["Unified Chat"])
 
 
 class StartChatRequest(BaseModel):
-    user_id: int
+    user_id: str
 
 
 class SendMessageRequest(BaseModel):
@@ -41,29 +41,12 @@ async def start_chat(
     - If no documents → Uses symptom analysis
     """
     try:
-        # Start session
+        # Start session using unified chatbot
         result = unified_chatbot.start_session(request.user_id)
         
-        # Create session in database
-        db_session = ChatSession(
-            session_id=result["session_id"],
-            user_id=user_id,
-            started_at=datetime.utcnow(),
-            status="active"
-        )
-        db.add(db_session)
-        db.commit()
-        db.refresh(db_session)
-        
-        # Save greeting message
-        greeting_msg = ChatMessage(
-            session_id=db_session.id,
-            role="assistant",
-            content=result["message"],
-            timestamp=datetime.utcnow()
-        )
-        db.add(greeting_msg)
-        db.commit()
+        # Note: Skipping database session creation since ChatSession model uses 
+        # patient_id (Integer) but we have Firebase string UIDs.
+        # The session is managed in-memory by the unified chatbot.
         
         return {
             "session_id": result["session_id"],
@@ -71,7 +54,7 @@ async def start_chat(
             "has_documents": result["has_documents"],
             "document_count": result["document_count"],
             "capabilities": result["capabilities"],
-            "timestamp": db_session.started_at
+            "timestamp": datetime.utcnow()
         }
     
     except Exception as e:
@@ -84,54 +67,31 @@ async def send_message(
     db: Session = Depends(get_db)
 ):
     """
-    Send a message - automatically routed to RAG or rule-based system
+    Send a message - automatically routed to RAG or AI symptom analysis
     
     The system intelligently determines:
     - Questions about reports → RAG chatbot
-    - Symptom descriptions → Rule-based analysis
+    - Symptom descriptions → AI symptom analysis
     """
     try:
-        # Get session
-        db_session = db.query(ChatSession).filter(
-            ChatSession.session_id == request.session_id
-        ).first()
+        # Extract user_id from session_id (format: unified_{user_id}_{timestamp})
+        session_parts = request.session_id.split("_")
+        if len(session_parts) >= 2:
+            user_id = session_parts[1]
+        else:
+            user_id = request.session_id  # Fallback
         
-        if not db_session:
-            raise HTTPException(status_code=404, detail="Session not found")
-        
-        user_id = db_session.user_id
-        
-        # Save user message
-        user_msg = ChatMessage(
-            session_id=db_session.id,
-            role="user",
-            content=request.message,
-            timestamp=datetime.utcnow()
-        )
-        db.add(user_msg)
-        db.commit()
-        
-        # Process with unified chatbot
+        # Process with unified chatbot (manages sessions in-memory)
         result = unified_chatbot.process_message(user_id, request.session_id, request.message)
         
-        # Save assistant response
-        assistant_msg = ChatMessage(
-            session_id=db_session.id,
-            role="assistant",
-            content=result["assistant_response"],
-            timestamp=datetime.utcnow()
-        )
-        db.add(assistant_msg)
-        db.commit()
-        
         return {
-            "session_id": session_id,
-            "user_message": message,
+            "session_id": request.session_id,
+            "user_message": request.message,
             "assistant_response": result["assistant_response"],
-            "method_used": result["method_used"],  # "rag" or "rule_based"
+            "method_used": result["method_used"],  # "rag" or "ai_symptom_analysis"
             "has_documents": result["has_documents"],
             "document_count": result["document_count"],
-            "timestamp": assistant_msg.timestamp
+            "timestamp": datetime.utcnow()
         }
     
     except HTTPException:
@@ -142,25 +102,48 @@ async def send_message(
 
 @router.post("/upload-document")
 async def upload_document(
-    user_id: int,
+    user_id: str,
     file: UploadFile = File(...),
     report_type: str = "medical_report",
     db: Session = Depends(get_db)
 ):
     """
-    Upload a medical document (enables RAG chatbot)
+    Upload a medical document (PDF or image) - enables RAG chatbot
     
+    Validates: File type (PDF, JPG, PNG) and size (max 10MB)
     After uploading, the chatbot can answer questions about the document.
     """
     try:
-        # Validate file
-        if not file.filename or not file.filename.endswith('.pdf'):
-            raise HTTPException(status_code=400, detail="Only PDF files are supported")
+        # Validate filename
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="No filename provided")
+        
+        # Validate file type - ONLY PDF, JPG, PNG
+        allowed_extensions = ['.pdf', '.jpg', '.jpeg', '.png']
+        file_ext = Path(file.filename).suffix.lower()
+        
+        if file_ext not in allowed_extensions:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '{file_ext}'. Only PDF, JPG, and PNG files are allowed."
+            )
+        
+        # Read file content for size validation
+        file_content = await file.read()
+        file_size = len(file_content)
+        
+        # Validate file size (10MB max)
+        max_size = 10 * 1024 * 1024  # 10MB in bytes
+        if file_size > max_size:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File size ({file_size / 1024 / 1024:.2f}MB) exceeds maximum allowed size (10MB)"
+            )
         
         # Save file temporarily
         file_path = UPLOAD_DIR / f"user_{user_id}_{file.filename}"
         with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            buffer.write(file_content)
         
         # Process with unified chatbot
         result = unified_chatbot.upload_document(
@@ -176,6 +159,8 @@ async def upload_document(
             return {
                 "success": True,
                 "message": f"Successfully processed {file.filename}",
+                "file_type": result.get("file_type", "unknown"),
+                "extraction_method": result.get("extraction_method", "unknown"),
                 "chunks_added": result.get("chunks_added", 0),
                 "rag_enabled": True
             }
@@ -189,7 +174,7 @@ async def upload_document(
 
 
 @router.get("/info/{user_id}")
-async def get_user_info(user_id: int):
+async def get_user_info(user_id: str):
     """
     Get user's chatbot capabilities and data
     
@@ -266,7 +251,7 @@ async def get_recommendations(session_id: str):
 
 @router.delete("/clear-memory/{user_id}")
 async def clear_memory(
-    user_id: int,
+    user_id: str,
     clear_documents: bool = False
 ):
     """

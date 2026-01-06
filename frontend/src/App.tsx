@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
   Landing, Auth, PatientDashboard, DoctorDashboard,
   MyReports, AIAnalysis, MyQR, Settings,
-  DoctorPatients, ScanQR, ModelDashboard, DoctorSettings
+  DoctorPatients, ScanQR, ModelDashboard, DoctorSettings, AIChatbot
 } from './pages';
 import './index.css';
 
@@ -103,6 +103,14 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/patient/chatbot"
+        element={
+          <ProtectedRoute requiredRole="patient">
+            <AIChatbot />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Protected Doctor Routes */}
       <Route
@@ -142,6 +150,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute requiredRole="doctor">
             <DoctorSettings />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/doctor/chatbot"
+        element={
+          <ProtectedRoute requiredRole="doctor">
+            <AIChatbot />
           </ProtectedRoute>
         }
       />
