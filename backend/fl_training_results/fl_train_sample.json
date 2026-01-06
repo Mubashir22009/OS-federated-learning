@@ -1,0 +1,40 @@
+{
+  "session_id": "fl_train_completed",
+  "status": "completed",
+  "started_at": "2026-01-06T21:20:00.000000",
+  "completed_at": "2026-01-06T21:27:02.000000",
+  "num_rounds": 5,
+  "num_clients": 3,
+  "metrics": [
+    {
+      "round": 1,
+      "accuracy": 74.0,
+      "loss": 0.75,
+      "timestamp": "2026-01-06T21:20:30.000000"
+    },
+    {
+      "round": 2,
+      "accuracy": 78.0,
+      "loss": 0.6,
+      "timestamp": "2026-01-06T21:21:30.000000"
+    },
+    {
+      "round": 3,
+      "accuracy": 82.0,
+      "loss": 0.45,
+      "timestamp": "2026-01-06T21:22:30.000000"
+    },
+    {
+      "round": 4,
+      "accuracy": 86.0,
+      "loss": 0.3,
+      "timestamp": "2026-01-06T21:23:30.000000"
+    },
+    {
+      "round": 5,
+      "accuracy": 90.0,
+      "loss": 0.15,
+      "timestamp": "2026-01-06T21:24:30.000000"
+    }
+  ]
+}

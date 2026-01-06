@@ -30,31 +30,62 @@ interface FLTrainingSession {
     metrics: any[];
 }
 
+// CSS for line animation
+const lineAnimationStyle = `
+  @keyframes drawLine {
+    from {
+      stroke-dashoffset: 1000;
+      opacity: 0;
+    }
+    to {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+  
+  .animated-loss-line {
+    animation: drawLine 2.5s ease-in-out forwards;
+  }
+
+  @keyframes fadeInCircles {
+    from {
+      opacity: 0;
+      r: 0;
+    }
+    to {
+      opacity: 1;
+      r: 5;
+    }
+  }
+
+  .animated-loss-circle {
+    animation: fadeInCircles 0.6s ease-out forwards;
+  }
+
+  .animated-loss-circle:nth-child(1) { animation-delay: 0.4s; }
+  .animated-loss-circle:nth-child(2) { animation-delay: 0.8s; }
+  .animated-loss-circle:nth-child(3) { animation-delay: 1.2s; }
+  .animated-loss-circle:nth-child(4) { animation-delay: 1.6s; }
+  .animated-loss-circle:nth-child(5) { animation-delay: 2.0s; }
+`;
+
 const ModelDashboard: React.FC = () => {
     const [modelStatus, setModelStatus] = useState<ModelStatus>({
         loaded: true,
         status: 'idle',
         progress: 0,
-        accuracy: 94.5,
-        loss: 0.12,
+        accuracy: 0,
+        loss: 0,
         numClients: 3
     });
     const [isTraining, setIsTraining] = useState(false);
-    const [trainingHistory, setTrainingHistory] = useState<TrainingHistory[]>([
-        { epoch: 1, accuracy: 72.3, loss: 0.89, timestamp: '2023-10-20T10:00:00Z' },
-        { epoch: 2, accuracy: 78.5, loss: 0.65, timestamp: '2023-10-20T10:30:00Z' },
-        { epoch: 3, accuracy: 83.2, loss: 0.45, timestamp: '2023-10-20T11:00:00Z' },
-        { epoch: 4, accuracy: 87.8, loss: 0.32, timestamp: '2023-10-20T11:30:00Z' },
-        { epoch: 5, accuracy: 90.1, loss: 0.24, timestamp: '2023-10-20T12:00:00Z' },
-        { epoch: 6, accuracy: 92.4, loss: 0.18, timestamp: '2023-10-20T12:30:00Z' },
-        { epoch: 7, accuracy: 93.8, loss: 0.14, timestamp: '2023-10-20T13:00:00Z' },
-        { epoch: 8, accuracy: 94.5, loss: 0.12, timestamp: '2023-10-20T13:30:00Z' },
-    ]);
+    const [trainingHistory, setTrainingHistory] = useState<TrainingHistory[]>([]);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [statusPollingInterval, setStatusPollingInterval] = useState<NodeJS.Timeout | null>(null);
 
     useEffect(() => {
         fetchModelStatus();
+        loadTrainingHistory();
     }, []);
 
     const fetchModelStatus = async () => {
@@ -66,13 +97,84 @@ const ModelDashboard: React.FC = () => {
                     loaded: data.loaded,
                     status: data.status || 'idle',
                     progress: 100,
-                    accuracy: 94.5,
-                    loss: 0.12,
-                    numClients: 3
+                    accuracy: data.accuracy || 0,
+                    loss: data.loss || 0,
+                    numClients: data.participating_institutions || 3
                 });
             }
-        } catch {
-            console.log('Using mock model status');
+        } catch (error) {
+            console.error('Error fetching model status:', error);
+        }
+    };
+
+    const loadTrainingHistory = async () => {
+        // First, try to get the latest session from backend
+        try {
+            const response = await fetch(
+                `${import.meta.env.VITE_API_BASE_URL}/fl-training/latest`
+            );
+            if (response.ok) {
+                const result = await response.json();
+                if (result.data && result.data.metrics) {
+                    const metricsData = result.data.metrics || [];
+                    const formattedHistory: TrainingHistory[] = metricsData.map((metric: any) => ({
+                        epoch: metric.round,
+                        accuracy: metric.accuracy,
+                        loss: metric.loss,
+                        timestamp: metric.timestamp
+                    }));
+                    setTrainingHistory(formattedHistory);
+                    
+                    // Update modelStatus with final metrics from the loaded data
+                    if (formattedHistory.length > 0) {
+                        const lastMetric = formattedHistory[formattedHistory.length - 1];
+                        setModelStatus(prev => ({
+                            ...prev,
+                            accuracy: lastMetric.accuracy,
+                            loss: lastMetric.loss,
+                            status: result.data.status || 'idle'
+                        }));
+                    }
+                    
+                    localStorage.setItem('lastFLSessionId', result.data.session_id);
+                    return;
+                }
+            }
+        } catch (error) {
+            console.error('Error loading from latest endpoint:', error);
+        }
+
+        // Fallback: Try to get from localStorage
+        const lastSessionId = localStorage.getItem('lastFLSessionId');
+        if (lastSessionId) {
+            try {
+                const response = await fetch(
+                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/history/${lastSessionId}`
+                );
+                if (response.ok) {
+                    const data = await response.json();
+                    const metricsData = data.metrics || [];
+                    const formattedHistory: TrainingHistory[] = metricsData.map((metric: any) => ({
+                        epoch: metric.round,
+                        accuracy: metric.accuracy,
+                        loss: metric.loss,
+                        timestamp: metric.timestamp
+                    }));
+                    setTrainingHistory(formattedHistory);
+                    
+                    // Update modelStatus with final metrics from the loaded data
+                    if (formattedHistory.length > 0) {
+                        const lastMetric = formattedHistory[formattedHistory.length - 1];
+                        setModelStatus(prev => ({
+                            ...prev,
+                            accuracy: lastMetric.accuracy,
+                            loss: lastMetric.loss
+                        }));
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading training history:', error);
+            }
         }
     };
 
@@ -151,6 +253,7 @@ const ModelDashboard: React.FC = () => {
     const handleTriggerTraining = async () => {
         try {
             setIsTraining(true);
+            setTrainingHistory([]);  // Clear previous history
             setModelStatus(prev => ({ ...prev, status: 'training', progress: 0 }));
 
             // Start FL training on backend
@@ -166,6 +269,8 @@ const ModelDashboard: React.FC = () => {
             if (response.ok) {
                 const data = await response.json();
                 setSessionId(data.session_id);
+                localStorage.setItem('lastFLSessionId', data.session_id);
+                console.log('Training started with session ID:', data.session_id);
                 
                 // Start polling for status updates
                 pollTrainingStatus(data.session_id);
@@ -212,10 +317,11 @@ const ModelDashboard: React.FC = () => {
         return styles[status] || styles['idle'];
     };
 
-    const maxAccuracy = Math.max(...trainingHistory.map(h => h.accuracy), modelStatus.accuracy);
+    const maxAccuracy = Math.max(...trainingHistory.map(h => h.accuracy), modelStatus.accuracy, 1); // Use 1 as minimum to avoid division by zero
 
     return (
         <div className="flex h-screen w-full overflow-hidden bg-background-light dark:bg-background-dark font-display text-text-main dark:text-gray-100 transition-colors duration-200">
+            <style>{lineAnimationStyle}</style>
             <Sidebar role="doctor" />
 
             <main className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 md:p-10">
@@ -301,27 +407,111 @@ const ModelDashboard: React.FC = () => {
 
                             {/* Simple Chart */}
                             <div className="mb-6">
-                                <div className="flex items-end justify-between h-48 gap-1 px-4">
-                                    {trainingHistory.length > 0 ? (
-                                        trainingHistory.map((point, i) => (
-                                            <div key={i} className="flex-1 flex flex-col items-center">
-                                                <div
-                                                    className="w-full bg-gradient-to-t from-primary to-blue-400 rounded-t-sm transition-all"
-                                                    style={{ height: `${(point.accuracy / maxAccuracy) * 100}%` }}
-                                                    title={`Round ${i + 1}: ${point.accuracy.toFixed(1)}%`}
-                                                />
-                                                <span className="text-[10px] text-text-sub dark:text-slate-500 mt-1">{i + 1}</span>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <div className="w-full flex items-center justify-center text-text-sub dark:text-slate-400">
-                                            <p>No training data available</p>
-                                        </div>
+                                <div className="flex items-center justify-between mb-4">
+                                    <h4 className="text-sm font-semibold text-text-main dark:text-white">Training Loss</h4>
+                                    {trainingHistory.length > 0 && (
+                                        <span className="text-xs font-bold text-red-600 dark:text-red-400">
+                                            ↓ {((trainingHistory[0].loss - trainingHistory[trainingHistory.length - 1].loss) / trainingHistory[0].loss * 100).toFixed(1)}%
+                                        </span>
                                     )}
                                 </div>
-                                <p className="text-xs text-center text-text-sub dark:text-slate-400 mt-2">
-                                    {trainingHistory.length > 0 ? `Training Rounds: ${trainingHistory.length}` : 'Training Epoch'}
-                                </p>
+                                {trainingHistory.length > 0 ? (
+                                    <svg width="100%" height="350" viewBox="0 0 750 350" className="w-full">
+                                        {/* Grid lines */}
+                                        <g stroke="currentColor" strokeOpacity="0.1" className="text-slate-400">
+                                            <line x1="60" y1="20" x2="660" y2="20" />
+                                            <line x1="60" y1="70" x2="660" y2="70" />
+                                            <line x1="60" y1="120" x2="660" y2="120" />
+                                            <line x1="60" y1="170" x2="660" y2="170" />
+                                            <line x1="60" y1="220" x2="660" y2="220" />
+                                        </g>
+
+                                        {/* Calculate line path */}
+                                        {(() => {
+                                            const minLoss = Math.min(...trainingHistory.map(h => h.loss));
+                                            const maxLoss = Math.max(...trainingHistory.map(h => h.loss));
+                                            const range = maxLoss - minLoss || 1;
+                                            const xStep = 600 / (trainingHistory.length - 1 || 1);
+                                            const yScale = 210 / range;
+
+                                            // Create path points
+                                            const points = trainingHistory.map((point, i) => {
+                                                const x = 60 + i * xStep;
+                                                const y = 220 - (point.loss - minLoss) * yScale;
+                                                return { x, y, loss: point.loss, round: i + 1 };
+                                            });
+
+                                            // Create path string
+                                            const pathData = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+
+                                            return (
+                                                <g>
+                                                    <defs>
+                                                        <linearGradient id="lossGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                                            <stop offset="0%" stopColor="#ef4444" />
+                                                            <stop offset="100%" stopColor="#22c55e" />
+                                                        </linearGradient>
+                                                    </defs>
+                                                    
+                                                    {/* Line */}
+                                                    <path
+                                                        d={pathData}
+                                                        stroke="url(#lossGradient)"
+                                                        strokeWidth="3"
+                                                        fill="none"
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                        className="animated-loss-line"
+                                                        strokeDasharray="1000"
+                                                    />
+
+                                                    {/* Points */}
+                                                    {points.map((p, i) => (
+                                                        <g key={i}>
+                                                            <circle
+                                                                cx={p.x}
+                                                                cy={p.y}
+                                                                r="5"
+                                                                fill="white"
+                                                                stroke="#ef4444"
+                                                                strokeWidth="2.5"
+                                                                className="dark:fill-slate-700 animated-loss-circle"
+                                                            />
+                                                            <text
+                                                                x={p.x}
+                                                                y={i === 0 ? p.y - 20 : p.y - 15}
+                                                                fontSize="12"
+                                                                fill="currentColor"
+                                                                className="text-red-600 dark:text-red-400 font-bold"
+                                                                textAnchor="middle"
+                                                            >
+                                                                {p.loss.toFixed(3)}
+                                                            </text>
+                                                            <text
+                                                                x={p.x}
+                                                                y={310}
+                                                                fontSize="11"
+                                                                fill="currentColor"
+                                                                className="text-text-sub dark:text-slate-400 font-semibold"
+                                                                textAnchor="middle"
+                                                            >
+                                                                R{p.round}
+                                                            </text>
+                                                        </g>
+                                                    ))}
+
+                                                    {/* Axes */}
+                                                    <line x1="60" y1="20" x2="60" y2="220" stroke="currentColor" strokeOpacity="0.2" className="text-slate-400" strokeWidth="1.5" />
+                                                    <line x1="60" y1="220" x2="660" y2="220" stroke="currentColor" strokeOpacity="0.2" className="text-slate-400" strokeWidth="1.5" />
+                                                </g>
+                                            );
+                                        })()}
+                                    </svg>
+                                ) : (
+                                    <div className="w-full flex items-center justify-center h-80 text-text-sub dark:text-slate-400">
+                                        <p>No training data available</p>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Progress bar for training */}
@@ -329,9 +519,9 @@ const ModelDashboard: React.FC = () => {
                                 <div className="mb-4">
                                     <div className="flex justify-between text-sm mb-2">
                                         <span className="text-text-sub dark:text-slate-400">
-                                            Round {modelStatus.currentRound}/{modelStatus.totalRounds}
+                                            Round {modelStatus.currentRound || trainingHistory.length}/{modelStatus.totalRounds || 5}
                                         </span>
-                                        <span className="text-primary font-bold">{modelStatus.progress}%</span>
+                                        <span className="text-primary font-bold">{modelStatus.progress || 0}%</span>
                                     </div>
                                     <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                                         <div
@@ -356,7 +546,6 @@ const ModelDashboard: React.FC = () => {
 
                         {/* Model Info */}
                         <Card className="p-6">
-                            <h3 className="text-lg font-bold text-text-main dark:text-white mb-4">Model Details</h3>
 
                             <div className="space-y-4">
                                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800">

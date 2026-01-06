@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from app.config import get_settings
 from app.models.database import init_db
-from app.routes import reports, analysis, prediction, unified_chat
+from app.routes import reports, analysis, prediction, unified_chat, fl_training
 
 settings = get_settings()
 
@@ -51,6 +51,7 @@ app.include_router(unified_chat.router)
 app.include_router(reports.router)
 app.include_router(analysis.router)
 app.include_router(prediction.router)
+app.include_router(fl_training.router)
 
 
 @app.get("/")

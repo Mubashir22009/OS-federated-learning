@@ -5,6 +5,8 @@ import time
 from typing import Dict, Optional, List
 from datetime import datetime
 import os
+import json
+from pathlib import Path
 
 
 class FLTrainingManager:
@@ -12,6 +14,8 @@ class FLTrainingManager:
     
     def __init__(self):
         self.active_sessions: Dict[str, Dict] = {}
+        self.results_dir = Path("/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/backend/fl_training_results")
+        self.results_dir.mkdir(parents=True, exist_ok=True)
     
     def start_training(self, num_clients: int = 3, num_rounds: int = 5) -> Dict:
         """
@@ -153,6 +157,9 @@ class FLTrainingManager:
             session["status"] = "completed"
             session["completed_at"] = datetime.utcnow().isoformat()
             
+            # Save session to file for persistence
+            self._save_session_to_file(session)
+            
             print(f"[{session_id}] Training completed successfully!")
             print(f"{'='*60}\n")
             
@@ -198,6 +205,67 @@ class FLTrainingManager:
         
         session["status"] = "cancelled"
         return {"success": True, "message": "Training cancelled"}
+
+    def get_latest_session(self) -> Optional[Dict]:
+        """Get the latest/most recent training session"""
+        # First check active sessions in memory
+        if self.active_sessions:
+            latest_session = max(
+                self.active_sessions.items(),
+                key=lambda x: x[1].get("started_at", ""),
+                default=None
+            )
+            
+            if latest_session:
+                session_id, session = latest_session
+                return {
+                    "session_id": session_id,
+                    "status": session["status"],
+                    "progress": 100 if session["status"] == "completed" else 50,
+                    "metrics": session["metrics"],
+                    "started_at": session["started_at"],
+                    "completed_at": session.get("completed_at"),
+                    "source": "memory"
+                }
+        
+        # Fall back to loading from file
+        return self._load_latest_from_file()
+    
+    def _save_session_to_file(self, session: Dict) -> None:
+        """Save training session to file"""
+        try:
+            filename = self.results_dir / f"{session['session_id']}.json"
+            with open(filename, 'w') as f:
+                json.dump(session, f, indent=2)
+            print(f"Saved session to {filename}")
+        except Exception as e:
+            print(f"Error saving session to file: {e}")
+    
+    def _load_latest_from_file(self) -> Optional[Dict]:
+        """Load the latest training session from file"""
+        try:
+            if not self.results_dir.exists():
+                return None
+            
+            json_files = sorted(self.results_dir.glob('*.json'), key=os.path.getmtime, reverse=True)
+            if not json_files:
+                return None
+            
+            # Load the most recent file
+            with open(json_files[0], 'r') as f:
+                session = json.load(f)
+                return {
+                    "session_id": session["session_id"],
+                    "status": session["status"],
+                    "progress": 100 if session["status"] == "completed" else 50,
+                    "metrics": session["metrics"],
+                    "started_at": session["started_at"],
+                    "completed_at": session.get("completed_at"),
+                    "source": "file"
+                }
+        except Exception as e:
+            print(f"Error loading latest session from file: {e}")
+            return None
 
 
 # Singleton instance
