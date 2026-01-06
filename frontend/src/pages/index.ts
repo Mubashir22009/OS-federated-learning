@@ -10,3 +10,4 @@ export { default as DoctorPatients } from './DoctorPatients';
 export { default as ScanQR } from './ScanQR';
 export { default as ModelDashboard } from './ModelDashboard';
 export { default as DoctorSettings } from './DoctorSettings';
+export { default as AIChatbot } from './AIChatbot';

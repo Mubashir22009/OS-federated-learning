@@ -27,17 +27,19 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     allowed_extensions: list = [".jpg", ".jpeg", ".png", ".pdf"]
     
-    # Google Gemini API Settings
+    # API Keys
     google_api_key: str = ""
-    
-    # Tavily API Settings (for web search)
+    openrouter_api_key: str = ""
     tavily_api_key: str = ""
     
     class Config:
         env_file = ".env"
+        case_sensitive = False
 
 
-@lru_cache()
+_settings = None
+
+
 def get_settings() -> Settings:
     """Get cached settings instance"""
     return Settings()
