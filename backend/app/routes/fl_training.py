@@ -136,6 +136,32 @@ async def get_fl_info():
             "status": "GET /api/fl-training/status/{session_id}",
             "history": "GET /api/fl-training/history/{session_id}",
             "cancel": "POST /api/fl-training/cancel/{session_id}",
+            "latest": "GET /api/fl-training/latest",
             "info": "GET /api/fl-training/info"
         }
     }
+
+
+@router.get("/latest")
+async def get_latest_training():
+    """
+    Get the latest training session (for loading previous results)
+    
+    Returns:
+    - session_id: Latest session ID
+    - status: Session status
+    - progress: Training progress
+    - metrics: Training metrics
+    - started_at: Session start time
+    - completed_at: Session completion time (if completed)
+    """
+    try:
+        latest = fl_manager.get_latest_session()
+        
+        if not latest:
+            return {"error": "No training sessions found", "data": None}
+        
+        return {"error": None, "data": latest}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting latest session: {str(e)}")
