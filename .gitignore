@@ -55,8 +55,9 @@ backend/server.log
 *.pt
 *.h5
 *.ckpt
-backend/models/*.pth
-backend/models/*.pt
+# BUT track the trained FL model
+!backend/models/*.pth
+!backend/models/*.pt
 
 # Datasets (Large Files - 2000 images)
 CKDupdated-20260103T220128Z-3-001/
