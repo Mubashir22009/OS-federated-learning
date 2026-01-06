@@ -6,10 +6,11 @@ interface ModelStatus {
     loaded: boolean;
     status: 'idle' | 'training' | 'aggregating' | 'completed' | 'failed';
     progress: number;
-    currentEpoch?: number;
-    totalEpochs?: number;
+    currentRound?: number;
+    totalRounds?: number;
     accuracy: number;
     loss: number;
+    numClients?: number;
 }
 
 interface TrainingHistory {
@@ -19,18 +20,27 @@ interface TrainingHistory {
     timestamp: string;
 }
 
+interface FLTrainingSession {
+    session_id: string;
+    status: string;
+    progress: number;
+    current_round: number;
+    total_rounds: number;
+    num_clients: number;
+    metrics: any[];
+}
+
 const ModelDashboard: React.FC = () => {
     const [modelStatus, setModelStatus] = useState<ModelStatus>({
         loaded: true,
         status: 'idle',
         progress: 0,
         accuracy: 94.5,
-        loss: 0.12
+        loss: 0.12,
+        numClients: 3
     });
     const [isTraining, setIsTraining] = useState(false);
-
-    // Mock training history
-    const mockHistory: TrainingHistory[] = [
+    const [trainingHistory, setTrainingHistory] = useState<TrainingHistory[]>([
         { epoch: 1, accuracy: 72.3, loss: 0.89, timestamp: '2023-10-20T10:00:00Z' },
         { epoch: 2, accuracy: 78.5, loss: 0.65, timestamp: '2023-10-20T10:30:00Z' },
         { epoch: 3, accuracy: 83.2, loss: 0.45, timestamp: '2023-10-20T11:00:00Z' },
@@ -39,7 +49,9 @@ const ModelDashboard: React.FC = () => {
         { epoch: 6, accuracy: 92.4, loss: 0.18, timestamp: '2023-10-20T12:30:00Z' },
         { epoch: 7, accuracy: 93.8, loss: 0.14, timestamp: '2023-10-20T13:00:00Z' },
         { epoch: 8, accuracy: 94.5, loss: 0.12, timestamp: '2023-10-20T13:30:00Z' },
-    ];
+    ]);
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [statusPollingInterval, setStatusPollingInterval] = useState<NodeJS.Timeout | null>(null);
 
     useEffect(() => {
         fetchModelStatus();
@@ -55,7 +67,8 @@ const ModelDashboard: React.FC = () => {
                     status: data.status || 'idle',
                     progress: 100,
                     accuracy: 94.5,
-                    loss: 0.12
+                    loss: 0.12,
+                    numClients: 3
                 });
             }
         } catch {
@@ -63,33 +76,117 @@ const ModelDashboard: React.FC = () => {
         }
     };
 
-    const handleTriggerTraining = () => {
-        setIsTraining(true);
-        setModelStatus(prev => ({ ...prev, status: 'training', progress: 0 }));
-
-        // Simulate training progress
-        let progress = 0;
-        const interval = setInterval(() => {
-            progress += 10;
-            setModelStatus(prev => ({
-                ...prev,
-                progress,
-                currentEpoch: Math.ceil(progress / 12.5),
-                totalEpochs: 8
-            }));
-
-            if (progress >= 100) {
-                clearInterval(interval);
-                setModelStatus(prev => ({
-                    ...prev,
-                    status: 'completed',
-                    progress: 100,
-                    accuracy: 95.2,
-                    loss: 0.10
-                }));
-                setIsTraining(false);
+    const pollTrainingStatus = (sessionId: string) => {
+        // Check every 5 seconds if training is complete
+        const interval = setInterval(async () => {
+            try {
+                const response = await fetch(
+                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/status/${sessionId}`
+                );
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    // Update status
+                    setModelStatus(prev => ({
+                        ...prev,
+                        status: data.status as any
+                    }));
+                    
+                    // If training is completed, get final metrics and stop polling
+                    if (data.status === "completed") {
+                        console.log("Training completed! Fetching final metrics...");
+                        
+                        // Get final history
+                        const historyResponse = await fetch(
+                            `${import.meta.env.VITE_API_BASE_URL}/fl-training/history/${sessionId}`
+                        );
+                        
+                        if (historyResponse.ok) {
+                            const history = await historyResponse.json();
+                            console.log("Final metrics:", history);
+                            
+                            // Update training history with final metrics
+                            setTrainingHistory(history || []);
+                            
+                            // Update accuracy and loss from latest metric
+                            if (history && history.length > 0) {
+                                const lastMetric = history[history.length - 1];
+                                setModelStatus(prev => ({
+                                    ...prev,
+                                    accuracy: lastMetric.accuracy || 90,
+                                    loss: lastMetric.loss || 0.1,
+                                    progress: 100,
+                                    currentRound: history.length,
+                                    totalRounds: history.length
+                                }));
+                            }
+                        }
+                        
+                        // Stop polling
+                        clearInterval(interval);
+                        setStatusPollingInterval(null);
+                        setIsTraining(false);
+                    }
+                }
+            } catch (error) {
+                console.error('Error polling training status:', error);
             }
-        }, 500);
+        }, 5000); // Check every 5 seconds
+
+        setStatusPollingInterval(interval);
+    };
+
+    const handleTriggerTraining = async () => {
+        try {
+            setIsTraining(true);
+            setModelStatus(prev => ({ ...prev, status: 'training', progress: 0 }));
+
+            // Start FL training on backend
+            const response = await fetch(
+                `${import.meta.env.VITE_API_BASE_URL}/fl-training/start`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ num_rounds: 5, num_clients: 3 })
+                }
+            );
+
+            if (response.ok) {
+                const data = await response.json();
+                setSessionId(data.session_id);
+                
+                // Start polling for status updates
+                pollTrainingStatus(data.session_id);
+            } else {
+                console.error('Failed to start training');
+                setIsTraining(false);
+                setModelStatus(prev => ({ ...prev, status: 'failed' }));
+            }
+        } catch (error) {
+            console.error('Error triggering training:', error);
+            setIsTraining(false);
+            setModelStatus(prev => ({ ...prev, status: 'failed' }));
+        }
+    };
+
+    const handleCancelTraining = async () => {
+        if (!sessionId) return;
+
+        try {
+            const response = await fetch(
+                `${import.meta.env.VITE_API_BASE_URL}/fl-training/cancel/${sessionId}`,
+                { method: 'POST' }
+            );
+
+            if (response.ok) {
+                if (statusPollingInterval) clearInterval(statusPollingInterval);
+                setIsTraining(false);
+                setModelStatus(prev => ({ ...prev, status: 'idle' }));
+                setSessionId(null);
+            }
+        } catch (error) {
+            console.error('Error cancelling training:', error);
+        }
     };
 
     const getStatusBadge = (status: string) => {
@@ -103,7 +200,7 @@ const ModelDashboard: React.FC = () => {
         return styles[status] || styles['idle'];
     };
 
-    const maxAccuracy = Math.max(...mockHistory.map(h => h.accuracy));
+    const maxAccuracy = Math.max(...trainingHistory.map(h => h.accuracy), modelStatus.accuracy);
 
     return (
         <div className="flex h-screen w-full overflow-hidden bg-background-light dark:bg-background-dark font-display text-text-main dark:text-gray-100 transition-colors duration-200">
@@ -134,7 +231,7 @@ const ModelDashboard: React.FC = () => {
                                     <span className="material-symbols-outlined">analytics</span>
                                 </div>
                                 <div>
-                                    <p className="text-2xl font-black text-green-600 dark:text-green-400">{modelStatus.accuracy}%</p>
+                                    <p className="text-2xl font-black text-green-600 dark:text-green-400">{modelStatus.accuracy.toFixed(1)}%</p>
                                     <p className="text-xs text-text-sub dark:text-slate-400">Accuracy</p>
                                 </div>
                             </div>
@@ -145,7 +242,7 @@ const ModelDashboard: React.FC = () => {
                                     <span className="material-symbols-outlined">trending_down</span>
                                 </div>
                                 <div>
-                                    <p className="text-2xl font-black text-red-600 dark:text-red-400">{modelStatus.loss}</p>
+                                    <p className="text-2xl font-black text-red-600 dark:text-red-400">{modelStatus.loss.toFixed(2)}</p>
                                     <p className="text-xs text-text-sub dark:text-slate-400">Loss</p>
                                 </div>
                             </div>
@@ -156,7 +253,7 @@ const ModelDashboard: React.FC = () => {
                                     <span className="material-symbols-outlined">domain</span>
                                 </div>
                                 <div>
-                                    <p className="text-2xl font-black text-text-main dark:text-white">3</p>
+                                    <p className="text-2xl font-black text-text-main dark:text-white">{modelStatus.numClients}</p>
                                     <p className="text-xs text-text-sub dark:text-slate-400">Hospitals</p>
                                 </div>
                             </div>
@@ -193,17 +290,26 @@ const ModelDashboard: React.FC = () => {
                             {/* Simple Chart */}
                             <div className="mb-6">
                                 <div className="flex items-end justify-between h-48 gap-1 px-4">
-                                    {mockHistory.map((point, i) => (
-                                        <div key={i} className="flex-1 flex flex-col items-center">
-                                            <div
-                                                className="w-full bg-gradient-to-t from-primary to-blue-400 rounded-t-sm transition-all"
-                                                style={{ height: `${(point.accuracy / maxAccuracy) * 100}%` }}
-                                            />
-                                            <span className="text-[10px] text-text-sub dark:text-slate-500 mt-1">{i + 1}</span>
+                                    {trainingHistory.length > 0 ? (
+                                        trainingHistory.map((point, i) => (
+                                            <div key={i} className="flex-1 flex flex-col items-center">
+                                                <div
+                                                    className="w-full bg-gradient-to-t from-primary to-blue-400 rounded-t-sm transition-all"
+                                                    style={{ height: `${(point.accuracy / maxAccuracy) * 100}%` }}
+                                                    title={`Round ${i + 1}: ${point.accuracy.toFixed(1)}%`}
+                                                />
+                                                <span className="text-[10px] text-text-sub dark:text-slate-500 mt-1">{i + 1}</span>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="w-full flex items-center justify-center text-text-sub dark:text-slate-400">
+                                            <p>No training data available</p>
                                         </div>
-                                    ))}
+                                    )}
                                 </div>
-                                <p className="text-xs text-center text-text-sub dark:text-slate-400 mt-2">Training Epoch</p>
+                                <p className="text-xs text-center text-text-sub dark:text-slate-400 mt-2">
+                                    {trainingHistory.length > 0 ? `Training Rounds: ${trainingHistory.length}` : 'Training Epoch'}
+                                </p>
                             </div>
 
                             {/* Progress bar for training */}
@@ -211,7 +317,7 @@ const ModelDashboard: React.FC = () => {
                                 <div className="mb-4">
                                     <div className="flex justify-between text-sm mb-2">
                                         <span className="text-text-sub dark:text-slate-400">
-                                            Epoch {modelStatus.currentEpoch}/{modelStatus.totalEpochs}
+                                            Round {modelStatus.currentRound}/{modelStatus.totalRounds}
                                         </span>
                                         <span className="text-primary font-bold">{modelStatus.progress}%</span>
                                     </div>
@@ -274,31 +380,48 @@ const ModelDashboard: React.FC = () => {
 
                     {/* Training History Table */}
                     <Card className="p-6">
-                        <h3 className="text-lg font-bold text-text-main dark:text-white mb-4">Training History</h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full">
-                                <thead>
-                                    <tr className="border-b border-slate-100 dark:border-slate-800">
-                                        <th className="text-left py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Epoch</th>
-                                        <th className="text-center py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Accuracy</th>
-                                        <th className="text-center py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Loss</th>
-                                        <th className="text-right py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Timestamp</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {mockHistory.slice().reverse().map((h) => (
-                                        <tr key={h.epoch} className="border-b border-slate-50 dark:border-slate-800">
-                                            <td className="py-3 px-4 font-semibold">{h.epoch}</td>
-                                            <td className="py-3 px-4 text-center text-green-600 dark:text-green-400 font-bold">{h.accuracy}%</td>
-                                            <td className="py-3 px-4 text-center text-red-600 dark:text-red-400">{h.loss}</td>
-                                            <td className="py-3 px-4 text-right text-text-sub dark:text-slate-400 text-sm">
-                                                {new Date(h.timestamp).toLocaleString()}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-lg font-bold text-text-main dark:text-white">Training History</h3>
+                            {isTraining && (
+                                <button
+                                    onClick={handleCancelTraining}
+                                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-semibold hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
+                                >
+                                    <span className="material-symbols-outlined text-[16px]">close</span>
+                                    Cancel Training
+                                </button>
+                            )}
                         </div>
+                        {trainingHistory.length === 0 ? (
+                            <div className="text-center py-8 text-text-sub dark:text-slate-400">
+                                <p>No training history yet. Start training to see results.</p>
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead>
+                                        <tr className="border-b border-slate-100 dark:border-slate-800">
+                                            <th className="text-left py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Round</th>
+                                            <th className="text-center py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Accuracy</th>
+                                            <th className="text-center py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Loss</th>
+                                            <th className="text-right py-3 px-4 text-xs font-semibold text-text-sub dark:text-slate-400 uppercase">Timestamp</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {trainingHistory.slice().reverse().map((h, idx) => (
+                                            <tr key={idx} className="border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td className="py-3 px-4 font-semibold text-text-main dark:text-white">{trainingHistory.length - idx}</td>
+                                                <td className="py-3 px-4 text-center text-green-600 dark:text-green-400 font-bold">{h.accuracy.toFixed(2)}%</td>
+                                                <td className="py-3 px-4 text-center text-red-600 dark:text-red-400">{h.loss.toFixed(4)}</td>
+                                                <td className="py-3 px-4 text-right text-text-sub dark:text-slate-400 text-sm">
+                                                    {new Date(h.timestamp).toLocaleTimeString()}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </Card>
                 </div>
             </main>
