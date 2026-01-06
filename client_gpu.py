@@ -49,28 +49,61 @@ transform = transforms.Compose([
     transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])
 ])
 
+class FilteredDataset(torch.utils.data.Dataset):
+    """Custom dataset that filters to only disease classes"""
+    def __init__(self, full_dataset, disease_classes):
+        self.full_dataset = full_dataset
+        self.disease_classes = disease_classes
+        self.class_to_idx = {cls_name: idx for idx, cls_name in enumerate(disease_classes)}
+        
+        # Create mapping of filtered indices
+        self.filtered_indices = []
+        self.new_labels = []
+        
+        for idx, (img_path, label) in enumerate(full_dataset.samples):
+            class_name = full_dataset.classes[label]
+            if class_name in disease_classes:
+                self.filtered_indices.append(idx)
+                self.new_labels.append(self.class_to_idx[class_name])
+    
+    def __len__(self):
+        return len(self.filtered_indices)
+    
+    def __getitem__(self, idx):
+        original_idx = self.filtered_indices[idx]
+        image, _ = self.full_dataset[original_idx]
+        new_label = self.new_labels[idx]
+        return image, new_label
+
 def load_data(partition_id):
+    """Load only 4 disease classes (ignore hospital directories)"""
+    disease_classes = ['Normal_up', 'cyst_up', 'stone_up', 'tumor_up']
+    
+    # Load all data including hospital dirs (we'll filter them out)
     full_dataset = ImageFolder(root=DATA_PATH, transform=transform)
     
-    print(f"\n📊 Dataset Info:")
-    print(f"   Total samples: {len(full_dataset)}")
-    print(f"   Classes: {full_dataset.classes}")
+    # Create filtered dataset with only disease classes
+    filtered_dataset = FilteredDataset(full_dataset, disease_classes)
+    
+    print(f"\n📊 Dataset Info (4 Disease Classes Only):")
+    print(f"   Total samples: {len(filtered_dataset)}")
+    print(f"   Classes: {disease_classes}")
     
     # Count samples per class
     from collections import Counter
-    all_labels = [label for _, label in full_dataset.samples]
-    class_counts = Counter(all_labels)
+    class_counts = Counter(filtered_dataset.new_labels)
     for cls_idx, count in sorted(class_counts.items()):
-        print(f"   Class {cls_idx} ({full_dataset.classes[cls_idx]}): {count} samples")
+        print(f"   Class {cls_idx} ({disease_classes[cls_idx]}): {count} samples")
     
-    total_len = len(full_dataset)
+    # Split into 3 partitions
+    total_len = len(filtered_dataset)
     part_len = total_len // 3
     lengths = [part_len, part_len, total_len - (part_len * 2)]
     
-    silos = random_split(full_dataset, lengths, generator=torch.Generator().manual_seed(42))
+    silos = random_split(filtered_dataset, lengths, generator=torch.Generator().manual_seed(42))
     local_data = silos[partition_id]
     
-    print(f"\n   Client {partition_id} partition: {len(local_data)} samples\n")
+    print(f"\n   Client {partition_id} partition: {len(local_data)} samples (from {len(filtered_dataset)} total)\n")
     
     # Increase batch size for lighter model
     return DataLoader(local_data, batch_size=16, shuffle=True, num_workers=0, pin_memory=True)
@@ -91,6 +124,7 @@ def initialize_model():
     
     print(f"📦 Loading ResNet18 to GPU...")
     # Create model from scratch - no pretrained weights
+    # 4 classes: Normal_up, cyst_up, stone_up, tumor_up
     model = timm.create_model("resnet18", pretrained=False, num_classes=4)
     
     # Load directly to GPU (no CPU->GPU transfer)

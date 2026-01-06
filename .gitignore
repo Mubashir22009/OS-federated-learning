@@ -9,6 +9,14 @@ dist/
 build/
 *.egg
 
+# TRACK Essential FL Files
+!client_gpu.py
+!server.py
+!backend/app/services/fl_manager.py
+!backend/app/routes/fl_training.py
+!start_backend.sh
+!start_frontend.sh
+
 # Virtual Environments
 .venv/
 venv/

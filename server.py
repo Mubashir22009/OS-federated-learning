@@ -84,10 +84,11 @@ if __name__ == "__main__":
             print(f"Final Loss:   {loss_history[-1]['avg_loss']:.4f}")
         print("="*60)
     
-    # Create model and save for backend integration
+    # Create model and save for backend integrations
     print("\n💾 Saving trained model for backend integration...")
     
     # Create the same model architecture (ResNet18)
+    # 4 classes: Normal_up, cyst_up, stone_up, tumor_up
     model = timm.create_model("resnet18", pretrained=False, num_classes=4)
     
     # Get final aggregated parameters from strategy
