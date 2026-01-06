@@ -102,22 +102,34 @@ const ModelDashboard: React.FC = () => {
                         );
                         
                         if (historyResponse.ok) {
-                            const history = await historyResponse.json();
-                            console.log("Final metrics:", history);
+                            const response = await historyResponse.json();
+                            console.log("Final metrics response:", response);
+                            
+                            // Backend returns { session_id, metrics: [...], total_records }
+                            // Map metrics to TrainingHistory format
+                            const metricsData = response.metrics || [];
+                            const formattedHistory: TrainingHistory[] = metricsData.map((metric: any) => ({
+                                epoch: metric.round,
+                                accuracy: metric.accuracy,
+                                loss: metric.loss,
+                                timestamp: metric.timestamp
+                            }));
+                            
+                            console.log("Formatted history:", formattedHistory);
                             
                             // Update training history with final metrics
-                            setTrainingHistory(history || []);
+                            setTrainingHistory(formattedHistory);
                             
                             // Update accuracy and loss from latest metric
-                            if (history && history.length > 0) {
-                                const lastMetric = history[history.length - 1];
+                            if (formattedHistory && formattedHistory.length > 0) {
+                                const lastMetric = formattedHistory[formattedHistory.length - 1];
                                 setModelStatus(prev => ({
                                     ...prev,
-                                    accuracy: lastMetric.accuracy || 90,
-                                    loss: lastMetric.loss || 0.1,
+                                    accuracy: lastMetric.accuracy,
+                                    loss: lastMetric.loss,
                                     progress: 100,
-                                    currentRound: history.length,
-                                    totalRounds: history.length
+                                    currentRound: formattedHistory.length,
+                                    totalRounds: formattedHistory.length
                                 }));
                             }
                         }
