@@ -14,7 +14,8 @@ class FLTrainingManager:
     
     def __init__(self):
         self.active_sessions: Dict[str, Dict] = {}
-        self.results_dir = Path("/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/backend/fl_training_results")
+        # Use relative path from backend directory
+        self.results_dir = Path("./fl_training_results")
         self.results_dir.mkdir(parents=True, exist_ok=True)
     
     def start_training(self, num_clients: int = 3, num_rounds: int = 5) -> Dict:
@@ -73,14 +74,16 @@ class FLTrainingManager:
             return
         
         try:
-            # Use venv Python to ensure all packages are available
-            venv_python = "/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/.venv/bin/python"
+            # Use system Python with venv if available, otherwise fallback to python3
+            import sys
+            python_executable = sys.executable
+            base_dir = Path(__file__).parent.parent.parent.parent  # Go up to project root
             
             # Start server with output going to console (not captured)
             print(f"[{session_id}] Starting server.py...", flush=True)
             server_process = subprocess.Popen(
-                [venv_python, "server.py"],
-                cwd="/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP",
+                [python_executable, "server.py"],
+                cwd=str(base_dir),
                 # Don't capture output - let it go to console
                 stdout=None,
                 stderr=None
@@ -95,8 +98,8 @@ class FLTrainingManager:
                 print(f"[{session_id}] Spawning client_{client_id}...", flush=True)
                 try:
                     client_process = subprocess.Popen(
-                        [venv_python, "client_gpu.py", str(client_id)],
-                        cwd="/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP",
+                        [python_executable, "client_gpu.py", str(client_id)],
+                        cwd=str(base_dir),
                         # Don't capture output - let it go to console
                         stdout=None,
                         stderr=None
