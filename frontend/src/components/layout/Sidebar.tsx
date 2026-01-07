@@ -94,7 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role }) => {
                     <div className="flex flex-col flex-1">
                         <p className="text-sm font-bold text-text-main dark:text-white">{user?.name || 'User'}</p>
                         <p className="text-xs text-text-sub dark:text-slate-400">
-                            {role === 'patient' ? `Patient ID: #${user?.patientId || '0000'}` : user?.specialization || 'Specialist'}
+                            {role === 'patient' ? `Patient ID: #${user?.patientId || 'Loading...'}` : user?.specialization || 'Specialist'}
                         </p>
                     </div>
                     <span className="material-symbols-outlined text-text-sub text-sm">logout</span>
