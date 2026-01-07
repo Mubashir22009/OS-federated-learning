@@ -8,7 +8,7 @@ const MyQR: React.FC = () => {
     const { user } = useAuth();
     const [copied, setCopied] = useState(false);
 
-    const patientId = user?.patientId || 'P8492';
+    const patientId = user?.patientId || 'P0000';
 
     const handleCopy = async () => {
         try {

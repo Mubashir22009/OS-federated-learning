@@ -159,7 +159,7 @@ const Settings: React.FC = () => {
                                 </div>
                                 <div>
                                     <h4 className="text-xl font-bold text-text-main dark:text-white">{user?.name}</h4>
-                                    <p className="text-text-sub dark:text-slate-400">Patient ID: #{user?.patientId || 'P8492'}</p>
+                                    <p className="text-text-sub dark:text-slate-400">Patient ID: #{user?.patientId || 'Loading...'}</p>
                                 </div>
                             </div>
 

@@ -33,6 +33,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Use ref to track pending role changes (prevents race conditions)
     const pendingRoleRef = useRef<'patient' | 'doctor' | null>(null);
 
+    // Generate consistent patient ID from Firebase UID
+    const generatePatientId = (uid: string): string => {
+        // Create a simple hash from the UID to generate a 4-digit number
+        let hash = 0;
+        for (let i = 0; i < uid.length; i++) {
+            const char = uid.charCodeAt(i);
+            hash = ((hash << 5) - hash) + char;
+            hash = hash & hash; // Convert to 32-bit integer
+        }
+        // Generate a 4-digit number from the hash
+        const fourDigit = Math.abs(hash) % 10000;
+        return `P${fourDigit.toString().padStart(4, '0')}`;
+    };
+
     // Map Firebase User to App User
     const mapUser = useCallback((firebaseUser: FirebaseUser, role?: 'patient' | 'doctor'): User => {
         // Priority: explicit role > pending role > localStorage > default 'patient'
@@ -46,12 +60,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             pendingRoleRef.current = null;
         }
 
+        // Generate patient ID for patients
+        const patientId = resolvedRole === 'patient' ? generatePatientId(firebaseUser.uid) : undefined;
+
         return {
             id: firebaseUser.uid,
             email: firebaseUser.email || '',
             name: firebaseUser.displayName || 'User',
             role: resolvedRole,
             profileImage: firebaseUser.photoURL || undefined,
+            patientId: patientId,
             createdAt: firebaseUser.metadata.creationTime || new Date().toISOString(),
         };
     }, []);

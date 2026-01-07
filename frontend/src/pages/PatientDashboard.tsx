@@ -137,10 +137,10 @@ const PatientDashboard: React.FC = () => {
                                         <span
                                             key={i}
                                             className={`font-bold px-1 rounded ${h.type === 'positive'
-                                                    ? 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300'
-                                                    : h.type === 'negative'
-                                                        ? 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300'
-                                                        : 'bg-gray-50 dark:bg-gray-900/30 text-gray-700 dark:text-gray-300'
+                                                ? 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                                                : h.type === 'negative'
+                                                    ? 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300'
+                                                    : 'bg-gray-50 dark:bg-gray-900/30 text-gray-700 dark:text-gray-300'
                                                 }`}
                                         >
                                             {h.text}
@@ -207,7 +207,7 @@ const PatientDashboard: React.FC = () => {
 
                         {/* My QR Code */}
                         <div className="lg:col-span-1">
-                            <QRCodeCard patientId={user?.patientId || 'P8492'} patientName={user?.name} />
+                            <QRCodeCard patientId={user?.patientId || 'P0000'} patientName={user?.name} />
                         </div>
                     </div>
                 </div>
