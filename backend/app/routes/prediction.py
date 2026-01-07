@@ -240,7 +240,7 @@ async def get_model_info():
         "model_architecture": "ResNet18",
         "training_method": "Federated Learning",
         "participating_institutions": 3,
-        "total_training_samples": 2000,
+        "total_training_samples": 16000,
         "classes": CLASS_NAMES,
         "device": str(DEVICE),
         "privacy_features": {

@@ -3,11 +3,14 @@ from flwr.server import ServerConfig
 import torch
 import timm
 import os
+import json
 from typing import List, Tuple, Dict, Optional
 from flwr.common import Metrics
+from pathlib import Path
 
 # Track loss history across rounds
 loss_history = []
+SESSION_ID = os.getenv("FL_SESSION_ID", "default")
 
 def fit_metrics_aggregation_fn(metrics: List[Tuple[int, Metrics]]) -> Metrics:
     """Aggregate fit metrics from all clients"""
@@ -32,7 +35,35 @@ def fit_metrics_aggregation_fn(metrics: List[Tuple[int, Metrics]]) -> Metrics:
     for i, loss in enumerate(losses):
         print(f"   Client {i}: {loss:.4f}")
     
+    # Save metrics to file for backend to read
+    _save_round_metrics(len(loss_history), weighted_loss)
+    
     return {"avg_loss": weighted_loss}
+
+def _save_round_metrics(round_num: int, avg_loss: float):
+    """Save metrics to file so backend can read them"""
+    try:
+        metrics_file = Path("/tmp") / f"fl_metrics_{SESSION_ID}.json"
+        
+        # Load existing metrics or create new
+        if metrics_file.exists():
+            with open(metrics_file, 'r') as f:
+                all_metrics = json.load(f)
+        else:
+            all_metrics = []
+        
+        # Add new round metrics
+        all_metrics.append({
+            "round": round_num,
+            "loss": avg_loss,
+            "timestamp": str(fl.common.get_system_timestamp())
+        })
+        
+        # Save back
+        with open(metrics_file, 'w') as f:
+            json.dump(all_metrics, f, indent=2)
+    except Exception as e:
+        print(f"⚠️ Error saving metrics: {e}")
 
 # Define the strategy
 strategy = fl.server.strategy.FedAvg(
