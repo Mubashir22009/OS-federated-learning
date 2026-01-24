@@ -1,9 +1,14 @@
 """Main FastAPI application"""
-from fastapi import FastAPI
+import os
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
 from app.config import get_settings
+
+# API Key for basic auth
+API_KEY = os.getenv("API_KEY", "ckd-local-dev-key-2024")
 from app.models.database import init_db
 from app.routes import reports, analysis, prediction, unified_chat, fl_training
 
@@ -45,6 +50,33 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def verify_api_key_middleware(request: Request, call_next):
+    """Check API key for all /api/* routes"""
+    # Skip auth for health checks and docs
+    if request.url.path in ["/", "/health", "/docs", "/redoc", "/openapi.json"]:
+        return await call_next(request)
+
+    # Skip auth for OPTIONS requests (CORS preflight)
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    # Skip auth for file viewing endpoint (allows direct browser access)
+    if request.url.path.startswith("/api/reports/view/"):
+        return await call_next(request)
+
+    # Check API key for /api/* routes
+    if request.url.path.startswith("/api"):
+        api_key = request.headers.get("X-API-Key")
+        if not api_key or api_key != API_KEY:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or missing API key"}
+            )
+
+    return await call_next(request)
 
 # Include routers
 app.include_router(unified_chat.router)

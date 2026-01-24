@@ -1,3 +1,9 @@
 #!/bin/bash
-cd /home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/frontend
-npm run dev
+
+# Start Frontend Server for CKD Health Assistant
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+echo "🚀 Starting Frontend Server..."
+cd "$PROJECT_DIR/frontend"
+npm run dev -- --host

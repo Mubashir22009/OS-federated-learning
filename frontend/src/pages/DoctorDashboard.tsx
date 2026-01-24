@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/layout';
 import { Card, CardHeader, CardTitle, Button } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,6 +8,7 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'rec
 
 const DoctorDashboard: React.FC = () => {
     const { user } = useAuth();
+    const navigate = useNavigate();
     const [modelStatus, setModelStatus] = useState<ModelStatus>({
         id: 'model-1',
         status: 'idle',
@@ -99,6 +101,7 @@ const DoctorDashboard: React.FC = () => {
                             <Button
                                 variant="secondary"
                                 leftIcon={<span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>}
+                                onClick={() => navigate('/doctor/scan')}
                             >
                                 Scan Patient QR
                             </Button>

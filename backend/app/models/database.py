@@ -21,14 +21,15 @@ Base = declarative_base()
 class Patient(Base):
     """Patient information"""
     __tablename__ = "patients"
-    
-    id = Column(Integer, primary_key=True, index=True)
+
+    id = Column(String, primary_key=True, index=True)  # String to support IDs like "P8492" or "1"
     name = Column(String, nullable=True)
     age = Column(Integer, nullable=True)
     gender = Column(String, nullable=True)
     phone = Column(String, nullable=True)
+    email = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
-    
+
     # Relationships
     chat_sessions = relationship("ChatSession", back_populates="patient")
     reports = relationship("MedicalReport", back_populates="patient")
@@ -37,13 +38,13 @@ class Patient(Base):
 class ChatSession(Base):
     """Chat conversation sessions"""
     __tablename__ = "chat_sessions"
-    
+
     id = Column(Integer, primary_key=True, index=True)
-    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True)
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=True)  # Changed to String
     session_id = Column(String, unique=True, index=True)
     started_at = Column(DateTime, default=datetime.utcnow)
     status = Column(String, default="active")  # active, completed, abandoned
-    
+
     # Relationships
     patient = relationship("Patient", back_populates="chat_sessions")
     messages = relationship("ChatMessage", back_populates="session")
@@ -82,14 +83,14 @@ class TestRecommendation(Base):
 class MedicalReport(Base):
     """Uploaded medical reports"""
     __tablename__ = "medical_reports"
-    
+
     id = Column(Integer, primary_key=True, index=True)
-    patient_id = Column(Integer, ForeignKey("patients.id"))
-    report_type = Column(String)  # ultrasound, ct_scan, blood_test, urine_test
+    patient_id = Column(String, ForeignKey("patients.id"))  # Changed to String
+    report_type = Column(String)  # ultrasound, ct_scan, blood_test, urine_test, general
     file_path = Column(String)
     original_filename = Column(String)
     upload_date = Column(DateTime, default=datetime.utcnow)
-    
+
     # Relationships
     patient = relationship("Patient", back_populates="reports")
     predictions = relationship("AIPrediction", back_populates="report")

@@ -8,16 +8,23 @@ const api: AxiosInstance = axios.create({
     timeout: 30000,
     headers: {
         'Content-Type': 'application/json',
+        'X-API-Key': import.meta.env.VITE_API_KEY || 'ckd-local-dev-key-2024',
     },
 });
 
-// Request interceptor - Add auth token
+// Request interceptor - Add auth token and handle FormData
 api.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
         const token = localStorage.getItem('authToken');
         if (token && config.headers) {
             config.headers.Authorization = `Bearer ${token}`;
         }
+
+        // For FormData, remove Content-Type to let browser set it with boundary
+        if (config.data instanceof FormData && config.headers) {
+            delete config.headers['Content-Type'];
+        }
+
         return config;
     },
     (error: AxiosError) => {
@@ -29,8 +36,27 @@ api.interceptors.request.use(
 api.interceptors.response.use(
     (response) => response,
     (error: AxiosError<ApiResponse<unknown>>) => {
+        // Comprehensive error logging
+        console.error('[API Interceptor] Error occurred:', {
+            hasResponse: !!error.response,
+            hasRequest: !!error.request,
+            message: error.message,
+            code: error.code,
+            url: error.config?.url,
+            method: error.config?.method,
+            baseURL: error.config?.baseURL,
+            timestamp: new Date().toISOString()
+        });
+
         if (error.response) {
             const { status, data } = error.response;
+
+            console.error('[API Interceptor] Response error:', {
+                status,
+                statusText: error.response.statusText,
+                data,
+                headers: error.response.headers
+            });
 
             // Handle specific error codes
             switch (status) {
@@ -52,9 +78,14 @@ api.interceptors.response.use(
                     console.error('API Error:', data?.message || error.message);
             }
         } else if (error.request) {
-            console.error('Network error - no response received');
+            console.error('[API Interceptor] Network error - no response received:', {
+                readyState: error.request.readyState,
+                status: error.request.status,
+                statusText: error.request.statusText,
+                responseURL: error.request.responseURL
+            });
         } else {
-            console.error('Request configuration error:', error.message);
+            console.error('[API Interceptor] Request configuration error:', error.message);
         }
 
         return Promise.reject(error);
