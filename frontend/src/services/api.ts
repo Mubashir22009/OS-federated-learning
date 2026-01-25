@@ -9,6 +9,8 @@ const api: AxiosInstance = axios.create({
     headers: {
         'Content-Type': 'application/json',
         'X-API-Key': import.meta.env.VITE_API_KEY || 'ckd-local-dev-key-2024',
+        // Skip ngrok's browser warning page (required for ngrok free tier)
+        'ngrok-skip-browser-warning': 'true',
     },
 });
 

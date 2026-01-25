@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sidebar } from '../components/layout';
+import { Sidebar, MobileNavigation, MobileHeader } from '../components/layout';
 import { Card, CardHeader, CardTitle, Button } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import type { ModelStatus, PatientSummary } from '../types';
@@ -85,7 +85,9 @@ const DoctorDashboard: React.FC = () => {
         <div className="flex h-screen w-full overflow-hidden bg-background-light dark:bg-background-dark font-display text-text-main dark:text-gray-100 transition-colors duration-200">
             <Sidebar role="doctor" />
 
-            <main className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 md:p-10">
+            <main className="flex-1 flex flex-col overflow-hidden">
+                <MobileHeader />
+                <div className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-4 md:p-10 pb-20 md:pb-10">
                 <div className="mx-auto max-w-6xl space-y-8">
                     {/* Welcome Header */}
                     <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -251,6 +253,8 @@ const DoctorDashboard: React.FC = () => {
                         </Card>
                     </div>
                 </div>
+                </div>
+                <MobileNavigation role="doctor" />
             </main>
         </div>
     );

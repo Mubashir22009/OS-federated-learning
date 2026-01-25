@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sidebar } from '../components/layout';
+import { Sidebar, MobileNavigation, MobileHeader } from '../components/layout';
 import { Card } from '../components/ui';
 import { FileUpload } from '../components/features';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,12 +30,19 @@ const MyReports: React.FC = () => {
     }, [user?.patientId]);
 
     const fetchReports = async () => {
-        if (!user?.patientId) return;
+        if (!user?.patientId) {
+            console.log('[MyReports] fetchReports - No patient ID available');
+            return;
+        }
+
+        console.log('[MyReports] fetchReports - Fetching for Patient ID:', user.patientId);
 
         setIsLoading(true);
         setError(null);
         try {
             const data = await getPatientReports(user.patientId);
+            console.log('[MyReports] fetchReports - Response:', data);
+            console.log('[MyReports] fetchReports - Reports count:', data.reports?.length || 0);
             setReports(data.reports || []);
         } catch (err: any) {
             console.error('Failed to fetch reports:', err);
@@ -68,14 +75,21 @@ const MyReports: React.FC = () => {
         setUploadSuccess(null);
         setUploadError(null);
 
+        // Debug logging
+        console.log('[MyReports] handleFileUpload - Patient ID:', user.patientId);
+        console.log('[MyReports] handleFileUpload - User:', { id: user.id, email: user.email, patientId: user.patientId });
+
         try {
             // Detect report type from filename
             const reportType = detectReportType(file);
 
-            // Upload to backend
-            await uploadReport(file, user.patientId, reportType);
+            console.log('[MyReports] Uploading file:', file.name, 'Type:', reportType, 'Patient ID:', user.patientId);
 
-            setUploadSuccess(`${file.name} uploaded successfully!`);
+            // Upload to backend
+            const uploadResult = await uploadReport(file, user.patientId, reportType);
+            console.log('[MyReports] Upload result:', uploadResult);
+
+            setUploadSuccess(`${file.name} uploaded successfully! (Patient ID: ${user.patientId})`);
 
             // Refresh reports list
             await fetchReports();
@@ -162,7 +176,9 @@ const MyReports: React.FC = () => {
         <div className="flex h-screen w-full overflow-hidden bg-background-light dark:bg-background-dark font-display text-text-main dark:text-gray-100 transition-colors duration-200">
             <Sidebar role="patient" />
 
-            <main className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 md:p-10">
+            <main className="flex-1 flex flex-col overflow-hidden">
+                <MobileHeader />
+                <div className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-4 md:p-10 pb-20 md:pb-10">
                 <div className="mx-auto max-w-6xl space-y-8">
                     {/* Header */}
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -172,6 +188,10 @@ const MyReports: React.FC = () => {
                             </h2>
                             <p className="mt-2 text-text-sub dark:text-slate-400">
                                 View and manage your uploaded medical reports.
+                            </p>
+                            {/* Debug: Show patient ID */}
+                            <p className="mt-1 text-xs text-primary font-mono">
+                                Patient ID: {user?.patientId || 'Not set'}
                             </p>
                         </div>
                         <button
@@ -414,6 +434,8 @@ const MyReports: React.FC = () => {
                         </div>
                     )}
                 </div>
+                </div>
+                <MobileNavigation role="patient" />
             </main>
         </div>
     );

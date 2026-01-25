@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sidebar } from '../components/layout';
+import { Sidebar, MobileNavigation, MobileHeader } from '../components/layout';
 import { HealthScore, QRCodeCard } from '../components/features';
 import { useAuth } from '../contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui';
@@ -65,7 +65,9 @@ const PatientDashboard: React.FC = () => {
             <Sidebar role="patient" />
 
             {/* Main Content Area */}
-            <main className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 md:p-10">
+            <main className="flex-1 flex flex-col overflow-hidden">
+                <MobileHeader />
+                <div className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-4 md:p-10 pb-20 md:pb-10">
                 <div className="mx-auto max-w-6xl space-y-8">
                     {/* Welcome Header */}
                     <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -192,6 +194,8 @@ const PatientDashboard: React.FC = () => {
                         </Card>
                     </div>
                 </div>
+                </div>
+                <MobileNavigation role="patient" />
             </main>
         </div>
     );

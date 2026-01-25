@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sidebar } from '../components/layout';
+import { Sidebar, MobileNavigation, MobileHeader } from '../components/layout';
 import { useAuth } from '../contexts/AuthContext';
 import { chatService } from '../services/chatService';
 import type { ChatMessage } from '../services/chatService';
@@ -355,8 +355,9 @@ const AIChatbot: React.FC = () => {
             <Sidebar role={user?.role || 'patient'} />
 
             <main className="flex-1 flex flex-col overflow-hidden bg-background-light dark:bg-background-dark">
+                <MobileHeader />
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+                <div className="hidden md:flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
                     <div>
                         <div className="flex items-center gap-3">
                             <span className="material-symbols-outlined text-primary text-3xl">smart_toy</span>
@@ -463,7 +464,7 @@ const AIChatbot: React.FC = () => {
                 )}
 
                 {/* Input Area */}
-                <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800">
+                <div className="px-4 md:px-6 py-4 pb-20 md:pb-4 border-t border-slate-200 dark:border-slate-800">
                     <div className="max-w-3xl mx-auto">
                         {/* Upload Zone */}
                         <div
@@ -517,6 +518,7 @@ const AIChatbot: React.FC = () => {
                         </div>
                     </div>
                 </div>
+                <MobileNavigation role={user?.role || 'patient'} />
             </main>
         </div>
     );

@@ -34,6 +34,9 @@ async def upload_report(
     - **report_type**: Type of report (ultrasound, ct_scan, blood_test, urine_test, general)
     """
     try:
+        # Debug logging
+        print(f"[UPLOAD] Received upload request - patient_id: '{patient_id}', file: '{file.filename}', report_type: '{report_type}'")
+
         # Validate patient_id is provided
         if not patient_id:
             raise HTTPException(
@@ -94,6 +97,8 @@ async def upload_report(
         db.commit()
         db.refresh(db_report)
 
+        print(f"[UPLOAD] Successfully saved report id={db_report.id} for patient_id='{patient_id}'")
+
         return ReportUploadResponse(
             report_id=db_report.id,
             filename=file.filename,
@@ -122,10 +127,20 @@ async def get_patient_reports(
     - **patient_id**: Patient ID (string, e.g., 'P2723')
     """
     try:
+        # Debug logging
+        print(f"[GET_REPORTS] Fetching reports for patient_id: '{patient_id}'")
+
         reports = db.query(MedicalReport).filter(
             MedicalReport.patient_id == patient_id
         ).order_by(MedicalReport.upload_date.desc()).all()
-        
+
+        print(f"[GET_REPORTS] Found {len(reports)} reports for patient_id: '{patient_id}'")
+
+        # Also check what patient_ids exist in the database for debugging
+        all_reports = db.query(MedicalReport).all()
+        existing_patient_ids = set([r.patient_id for r in all_reports])
+        print(f"[GET_REPORTS] All patient_ids in database: {existing_patient_ids}")
+
         return {
             "patient_id": patient_id,
             "report_count": len(reports),
@@ -220,6 +235,29 @@ async def delete_report(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error deleting report: {str(e)}")
+
+
+@router.get("/debug/all")
+async def debug_get_all_reports(db: Session = Depends(get_db)):
+    """
+    DEBUG: Get all reports in database with their patient_ids
+    """
+    try:
+        reports = db.query(MedicalReport).all()
+        return {
+            "total_reports": len(reports),
+            "reports": [
+                {
+                    "report_id": r.id,
+                    "patient_id": r.patient_id,
+                    "filename": r.original_filename,
+                    "upload_date": str(r.upload_date)
+                }
+                for r in reports
+            ]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
 
 
 @router.get("/view/{report_id}")

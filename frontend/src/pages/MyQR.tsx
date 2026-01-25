@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sidebar } from '../components/layout';
+import { Sidebar, MobileNavigation, MobileHeader } from '../components/layout';
 import { Card } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { QRCodeCard } from '../components/features';
@@ -50,7 +50,9 @@ const MyQR: React.FC = () => {
         <div className="flex h-screen w-full overflow-hidden bg-background-light dark:bg-background-dark font-display text-text-main dark:text-gray-100 transition-colors duration-200">
             <Sidebar role="patient" />
 
-            <main className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 md:p-10">
+            <main className="flex-1 flex flex-col overflow-hidden">
+                <MobileHeader />
+                <div className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-4 md:p-10 pb-20 md:pb-10">
                 <div className="mx-auto max-w-4xl space-y-8">
                     {/* Header */}
                     <div>
@@ -170,6 +172,8 @@ const MyQR: React.FC = () => {
                         </div>
                     </div>
                 </div>
+                </div>
+                <MobileNavigation role="patient" />
             </main>
         </div>
     );
