@@ -99,16 +99,49 @@ class MedicalReport(Base):
 class AIPrediction(Base):
     """AI model predictions on medical reports"""
     __tablename__ = "ai_predictions"
-    
+
     id = Column(Integer, primary_key=True, index=True)
     report_id = Column(Integer, ForeignKey("medical_reports.id"))
     prediction = Column(String)  # Normal, Cyst, Stone, Tumor
     confidence = Column(Float)
     model_version = Column(String)
     analyzed_at = Column(DateTime, default=datetime.utcnow)
-    
+
     # Relationships
     report = relationship("MedicalReport", back_populates="predictions")
+
+
+class Doctor(Base):
+    """Doctor information for recommendations"""
+    __tablename__ = "doctors"
+
+    id = Column(String, primary_key=True, index=True)  # Firebase UID
+    name = Column(String, nullable=False)
+    email = Column(String, unique=True, nullable=False)
+    specialization = Column(String, nullable=False)  # General Physician, Nephrologist, Urologist, Surgeon, etc.
+    experience_years = Column(Integer, nullable=True)
+    hospital = Column(String, nullable=True)  # Hospital or clinic name
+    phone = Column(String, nullable=True)
+    profile_image = Column(String, nullable=True)
+    bio = Column(Text, nullable=True)  # Short description about the doctor
+    is_available = Column(String, default="available")  # available, busy, on_leave
+    rating = Column(Float, default=0.0)
+    review_count = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# Specialization constants for reference
+DOCTOR_SPECIALIZATIONS = [
+    "General Physician",
+    "Nephrologist",  # Kidney specialist
+    "Urologist",  # Urinary tract specialist
+    "Surgeon",  # General surgeon
+    "Oncologist",  # Cancer specialist
+    "Radiologist",  # Imaging specialist
+    "Internal Medicine",
+    "Emergency Medicine",
+]
 
 
 # Database initialization

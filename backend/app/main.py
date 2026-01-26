@@ -10,7 +10,7 @@ from app.config import get_settings
 # API Key for basic auth
 API_KEY = os.getenv("API_KEY", "ckd-local-dev-key-2024")
 from app.models.database import init_db
-from app.routes import reports, analysis, prediction, unified_chat, fl_training
+from app.routes import reports, analysis, prediction, unified_chat, fl_training, doctors
 
 settings = get_settings()
 
@@ -84,6 +84,7 @@ app.include_router(reports.router)
 app.include_router(analysis.router)
 app.include_router(prediction.router)
 app.include_router(fl_training.router)
+app.include_router(doctors.router)
 
 
 @app.get("/")
