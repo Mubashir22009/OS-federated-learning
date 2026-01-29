@@ -90,3 +90,35 @@ body {
 .animate-fade-in-up {
   animation: fade-in-up 0.6s ease-out forwards;
 }
+
+/* Safe area insets for mobile devices with notches */
+.safe-area-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Mobile bottom nav spacing - add to main content areas */
+.mobile-nav-spacing {
+  padding-bottom: 5rem; /* 80px for bottom nav + safe area */
+}
+
+@media (min-width: 768px) {
+  .mobile-nav-spacing {
+    padding-bottom: 0;
+  }
+}
+
+/* Hide scrollbar on mobile for cleaner look */
+@media (max-width: 767px) {
+  ::-webkit-scrollbar {
+    display: none;
+  }
+
+  * {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

@@ -1,12 +1,11 @@
-import React, { useState } from 'react';
-import { Sidebar } from '../components/layout';
-import { FileUpload, HealthScore, QRCodeCard } from '../components/features';
+import React from 'react';
+import { Sidebar, MobileNavigation, MobileHeader } from '../components/layout';
+import { HealthScore, QRCodeCard } from '../components/features';
 import { useAuth } from '../contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui';
 
 const PatientDashboard: React.FC = () => {
     const { user } = useAuth();
-    const [isUploading, setIsUploading] = useState(false);
 
     // Mock data - Replace with API calls
     const healthData = {
@@ -48,17 +47,6 @@ const PatientDashboard: React.FC = () => {
         },
     ];
 
-    const handleFileUpload = async (file: File) => {
-        setIsUploading(true);
-        try {
-            // TODO: Call API to upload report
-            console.log('Uploading file:', file.name);
-            await new Promise((resolve) => setTimeout(resolve, 2000)); // Simulate upload
-        } finally {
-            setIsUploading(false);
-        }
-    };
-
     const currentDate = new Date().toLocaleDateString('en-US', {
         weekday: 'long',
         month: 'short',
@@ -77,7 +65,9 @@ const PatientDashboard: React.FC = () => {
             <Sidebar role="patient" />
 
             {/* Main Content Area */}
-            <main className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 md:p-10">
+            <main className="flex-1 flex flex-col overflow-hidden">
+                <MobileHeader />
+                <div className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-4 md:p-10 pb-20 md:pb-10">
                 <div className="mx-auto max-w-6xl space-y-8">
                     {/* Welcome Header */}
                     <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -97,23 +87,21 @@ const PatientDashboard: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* Top Grid: Stats & Upload */}
-                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    {/* Health Status & QR Code Grid */}
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                         {/* Health Status Card */}
-                        <div className="lg:col-span-1">
+                        <div>
                             <HealthScore
                                 score={healthData.score}
                                 status={healthData.status}
                                 change={healthData.change}
                             />
                         </div>
-
-                        {/* Upload Action Card */}
-                        <div className="lg:col-span-2">
-                            <FileUpload onUpload={handleFileUpload} isUploading={isUploading} />
+                        {/* My QR Code */}
+                        <div>
+                            <QRCodeCard patientId={user?.patientId || 'P0000'} patientName={user?.name} />
                         </div>
                     </div>
-
                     {/* Middle: AI Insights Feature */}
                     <Card>
                         <div className="flex items-center gap-3 mb-6">
@@ -196,7 +184,7 @@ const PatientDashboard: React.FC = () => {
                                             </div>
                                             <div className="flex items-center">
                                                 <button className="bg-white dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 text-primary dark:text-white border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold transition-colors">
-                                                    Book
+                                                   Book
                                                 </button>
                                             </div>
                                         </div>
@@ -204,13 +192,10 @@ const PatientDashboard: React.FC = () => {
                                 </div>
                             </CardContent>
                         </Card>
-
-                        {/* My QR Code */}
-                        <div className="lg:col-span-1">
-                            <QRCodeCard patientId={user?.patientId || 'P0000'} patientName={user?.name} />
-                        </div>
                     </div>
                 </div>
+                </div>
+                <MobileNavigation role="patient" />
             </main>
         </div>
     );

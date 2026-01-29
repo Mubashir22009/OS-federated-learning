@@ -1,6 +1,4 @@
-import axios from 'axios';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+import api from './api';
 
 export interface ChatSession {
     session_id: string;
@@ -52,7 +50,7 @@ export const chatService = {
      * Start a new chat session
      */
     startSession: async (userId: string): Promise<ChatSession> => {
-        const response = await axios.post(`${API_BASE_URL}/chat/start`, {
+        const response = await api.post('/chat/start', {
             user_id: userId
         });
         return response.data;
@@ -62,7 +60,7 @@ export const chatService = {
      * Send a message in the chat
      */
     sendMessage: async (sessionId: string, message: string): Promise<ChatResponse> => {
-        const response = await axios.post(`${API_BASE_URL}/chat/message`, {
+        const response = await api.post('/chat/message', {
             session_id: sessionId,
             message
         });
@@ -80,14 +78,9 @@ export const chatService = {
         const formData = new FormData();
         formData.append('file', file);
 
-        const response = await axios.post(
-            `${API_BASE_URL}/chat/upload-document?user_id=${userId}&report_type=${reportType}`,
-            formData,
-            {
-                headers: {
-                    'Content-Type': 'multipart/form-data'
-                }
-            }
+        const response = await api.post(
+            `/chat/upload-document?user_id=${userId}&report_type=${reportType}`,
+            formData
         );
         return response.data;
     },
@@ -96,7 +89,7 @@ export const chatService = {
      * Get chat history for a session
      */
     getHistory: async (sessionId: string): Promise<ChatHistory> => {
-        const response = await axios.get(`${API_BASE_URL}/chat/history/${sessionId}`);
+        const response = await api.get(`/chat/history/${sessionId}`);
         return response.data;
     },
 
@@ -104,7 +97,7 @@ export const chatService = {
      * Get user info and capabilities
      */
     getUserInfo: async (userId: string) => {
-        const response = await axios.get(`${API_BASE_URL}/chat/info/${userId}`);
+        const response = await api.get(`/chat/info/${userId}`);
         return response.data;
     },
 
@@ -112,8 +105,8 @@ export const chatService = {
      * Clear conversation memory
      */
     clearMemory: async (userId: string, clearDocuments: boolean = false): Promise<void> => {
-        await axios.delete(
-            `${API_BASE_URL}/chat/clear-memory/${userId}?clear_documents=${clearDocuments}`
+        await api.delete(
+            `/chat/clear-memory/${userId}?clear_documents=${clearDocuments}`
         );
     }
 };

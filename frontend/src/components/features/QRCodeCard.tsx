@@ -8,8 +8,9 @@ interface QRCodeCardProps {
 
 export const QRCodeCard: React.FC<QRCodeCardProps> = ({ patientId, patientName }) => {
     const qrRef = useRef<HTMLDivElement>(null);
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
-    const qrValue = `${apiBaseUrl}/patients/${patientId}`;
+    // QR code points to frontend page (works with ngrok URL automatically)
+    const frontendUrl = window.location.origin;
+    const qrValue = `${frontendUrl}/doctor/patient-view/${patientId}`;
 
     const handleDownload = () => {
         const canvas = qrRef.current?.querySelector('canvas');

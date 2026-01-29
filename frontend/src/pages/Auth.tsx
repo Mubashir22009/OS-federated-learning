@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Input } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
+import { registerDoctor, DOCTOR_SPECIALIZATIONS } from '../services/doctorService';
 
 const Auth: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -25,15 +26,39 @@ const Auth: React.FC = () => {
     const [rememberMe, setRememberMe] = useState(false);
     const [agreeToTerms, setAgreeToTerms] = useState(false);
 
+    // Doctor-specific fields
+    const [specialization, setSpecialization] = useState('');
+    const [hospital, setHospital] = useState('');
+
     // Local validation error
     const [validationError, setValidationError] = useState('');
 
-    // Redirect if already authenticated
+    // State to track if we need to register doctor after signup
+    const [pendingDoctorRegistration, setPendingDoctorRegistration] = useState(false);
+
+    // Redirect if already authenticated and register doctor if needed
     useEffect(() => {
         if (isAuthenticated && user) {
+            // If this was a doctor signup, register them in the backend
+            if (pendingDoctorRegistration && user.role === 'doctor' && specialization) {
+                registerDoctor({
+                    id: user.id,
+                    name: user.name,
+                    email: user.email,
+                    specialization: specialization,
+                    hospital: hospital || undefined,
+                    profile_image: user.profileImage,
+                }).then(() => {
+                    console.log('Doctor registered successfully');
+                    setPendingDoctorRegistration(false);
+                }).catch((err) => {
+                    console.error('Failed to register doctor:', err);
+                    setPendingDoctorRegistration(false);
+                });
+            }
             navigate(user.role === 'doctor' ? '/doctor' : '/patient');
         }
-    }, [isAuthenticated, user, navigate]);
+    }, [isAuthenticated, user, navigate, pendingDoctorRegistration, specialization, hospital]);
 
     // Clear errors when switching modes
     const handleModeSwitch = (mode: 'signin' | 'signup') => {
@@ -46,9 +71,18 @@ const Auth: React.FC = () => {
 
     const handleGoogleSignIn = async () => {
         try {
+            // For doctors signing in with Google, we need specialization
+            if (role === 'doctor' && authMode === 'signup' && !specialization) {
+                setValidationError('Please select your specialization before signing up');
+                return;
+            }
+            if (role === 'doctor' && authMode === 'signup') {
+                setPendingDoctorRegistration(true);
+            }
             await googleSignIn(role);
             // Navigation handled by useEffect
         } catch {
+            setPendingDoctorRegistration(false);
             // Error handled in context
         }
     };
@@ -75,11 +109,21 @@ const Auth: React.FC = () => {
                 setValidationError('Please agree to the Terms of Service');
                 return;
             }
+            // Doctor-specific validation
+            if (role === 'doctor' && !specialization) {
+                setValidationError('Please select your specialization');
+                return;
+            }
 
             try {
+                // Set flag to register doctor after successful auth
+                if (role === 'doctor') {
+                    setPendingDoctorRegistration(true);
+                }
                 await signup({ name, email, password, role });
-                // Navigation handled by useEffect
+                // Navigation and doctor registration handled by useEffect
             } catch {
+                setPendingDoctorRegistration(false);
                 // Error handled in context
             }
         } else {
@@ -300,6 +344,45 @@ const Auth: React.FC = () => {
                                     </button>
                                 </div>
                             </div>
+                        )}
+
+                        {/* Doctor-specific fields (Sign Up only) */}
+                        {authMode === 'signup' && role === 'doctor' && (
+                            <>
+                                <div className="flex flex-col gap-1.5">
+                                    <label className="text-sm font-medium text-text-main dark:text-white">
+                                        Specialization <span className="text-red-500">*</span>
+                                    </label>
+                                    <div className="relative">
+                                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-text-sub text-[20px]">
+                                            medical_services
+                                        </span>
+                                        <select
+                                            value={specialization}
+                                            onChange={(e) => setSpecialization(e.target.value)}
+                                            required
+                                            className="w-full rounded-xl border border-[#dbe2e6] bg-white pl-12 pr-4 py-3.5 text-base text-text-main focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary dark:border-gray-700 dark:bg-card-dark dark:text-white appearance-none cursor-pointer"
+                                        >
+                                            <option value="">Select your specialization</option>
+                                            {DOCTOR_SPECIALIZATIONS.map((spec) => (
+                                                <option key={spec} value={spec}>{spec}</option>
+                                            ))}
+                                        </select>
+                                        <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-text-sub text-[20px] pointer-events-none">
+                                            expand_more
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <Input
+                                    label="Hospital / Clinic (Optional)"
+                                    type="text"
+                                    placeholder="Enter your hospital or clinic name"
+                                    value={hospital}
+                                    onChange={(e) => setHospital(e.target.value)}
+                                    icon={<span className="material-symbols-outlined">local_hospital</span>}
+                                />
+                            </>
                         )}
 
                         {/* Error Message */}

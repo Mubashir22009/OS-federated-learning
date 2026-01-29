@@ -1,3 +1,10 @@
 #!/bin/bash
-cd /home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/backend
-/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/.venv/bin/python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# Start Backend Server for CKD Health Assistant
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+echo "🚀 Starting Backend Server..."
+cd "$PROJECT_DIR/backend"
+source "$PROJECT_DIR/.venv/bin/activate"
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

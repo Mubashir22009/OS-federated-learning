@@ -31,15 +31,15 @@ class LLMService:
     """
     
     def __init__(self):
-        self.google_api_key = os.getenv("GOOGLE_API_KEY")
-        self.openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
+        self.google_api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        self.openrouter_api_key = os.getenv("OPEN_ROUTER_API_KEY") or os.getenv("OPENROUTER_API_KEY")
         
         # Initialize Gemini (primary)
         self.gemini_model = None
         if self.google_api_key:
             try:
                 self.gemini_model = ChatGoogleGenerativeAI(
-                    model="gemini-2.0-flash-exp",
+                    model="gemini-2.5-flash",
                     google_api_key=self.google_api_key,
                     temperature=0.7
                 )

@@ -1,40 +1,52 @@
 # FastAPI Backend Dependencies
-fastapi==0.115.0
-uvicorn==0.32.0
-pydantic==2.9.0
-pydantic-settings==2.5.2
+fastapi==0.128.0
+uvicorn==0.40.0
+pydantic==2.12.5
+pydantic-settings==2.12.0
 
 # Database
-sqlalchemy==2.0.36
-psycopg[binary]==3.2.3
-alembic==1.13.3
+sqlalchemy==2.0.45
+psycopg[binary]==3.3.2
+alembic==1.18.1
 
-# AI/ML
-transformers==4.46.0
-torch==2.5.1
-peft==0.13.2
-accelerate==1.1.1
-bitsandbytes==0.44.1
-timm==1.0.15
+# AI/ML & Deep Learning
+torch==2.9.1
+torchvision==0.24.1
+timm==1.0.24
+transformers==4.57.6
+peft==0.18.1
+accelerate==1.12.0
+bitsandbytes==0.49.1
+
+# Federated Learning
+flower==2.0.1
+
+# RAG & NLP
+langchain==1.2.6
+langchain-core==1.2.7
+langchain-google-genai==4.2.0
+langchain-community==0.4.1
+chromadb==0.3.23
+sentence-transformers==5.2.0
+openai==2.15.0
+tavily-python==0.7.19
+
+# Document Processing
+PyPDF2==3.0.1
+pdfplumber==0.11.9
+reportlab==4.4.9
+pytesseract==0.3.13
+
+# Image Processing & Augmentation
+pillow==12.1.0
 
 # File handling
-python-multipart==0.0.12
-aiofiles==24.1.0
-pillow==11.0.0
+python-multipart==0.0.21
+aiofiles==25.1.0
 
-# Utilities
-python-dotenv==1.0.1
-httpx==0.27.2
+# HTTP & Requests
+httpx==0.28.1
+requests==2.32.5
 
-# RAG Dependencies
-langchain==0.3.13
-langchain-google-genai==2.0.8
-langchain-community==0.3.13
-chromadb==0.5.23
-sentence-transformers==3.3.1
-PyPDF2==3.0.1
-pdfplumber==0.11.0
-reportlab==4.2.5
-pytesseract==0.3.13
-openai==1.58.1
-tavily-python==0.5.0
+# Environment & Configuration
+python-dotenv==1.2.1
