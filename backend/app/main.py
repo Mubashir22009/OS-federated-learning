@@ -71,9 +71,15 @@ async def verify_api_key_middleware(request: Request, call_next):
     if request.url.path.startswith("/api"):
         api_key = request.headers.get("X-API-Key")
         if not api_key or api_key != API_KEY:
+            # Return 401 with CORS headers to prevent CORS errors in browser
             return JSONResponse(
                 status_code=401,
-                content={"detail": "Invalid or missing API key"}
+                content={"detail": "Invalid or missing API key"},
+                headers={
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Methods": "*",
+                    "Access-Control-Allow-Headers": "*",
+                }
             )
 
     return await call_next(request)

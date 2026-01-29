@@ -30,6 +30,13 @@ interface FLTrainingSession {
     metrics: any[];
 }
 
+// API headers for all requests
+const API_HEADERS = {
+    'Content-Type': 'application/json',
+    'X-API-Key': import.meta.env.VITE_API_KEY || 'ckd-local-dev-key-2024',
+    'ngrok-skip-browser-warning': 'true',
+};
+
 // CSS for line animation
 const lineAnimationStyle = `
   @keyframes drawLine {
@@ -90,7 +97,7 @@ const ModelDashboard: React.FC = () => {
 
     const fetchModelStatus = async () => {
         try {
-            const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/prediction/model-info`);
+            const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/prediction/model-info`, { headers: API_HEADERS });
             if (response.ok) {
                 const data = await response.json();
                 setModelStatus({
@@ -111,7 +118,8 @@ const ModelDashboard: React.FC = () => {
         // First, try to get the latest session from backend
         try {
             const response = await fetch(
-                `${import.meta.env.VITE_API_BASE_URL}/fl-training/latest`
+                `${import.meta.env.VITE_API_BASE_URL}/fl-training/latest`,
+                { headers: API_HEADERS }
             );
             if (response.ok) {
                 const result = await response.json();
@@ -149,7 +157,8 @@ const ModelDashboard: React.FC = () => {
         if (lastSessionId) {
             try {
                 const response = await fetch(
-                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/history/${lastSessionId}`
+                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/history/${lastSessionId}`,
+                    { headers: API_HEADERS }
                 );
                 if (response.ok) {
                     const data = await response.json();
@@ -183,24 +192,26 @@ const ModelDashboard: React.FC = () => {
         const interval = setInterval(async () => {
             try {
                 const response = await fetch(
-                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/status/${sessionId}`
+                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/status/${sessionId}`,
+                    { headers: API_HEADERS }
                 );
                 if (response.ok) {
                     const data = await response.json();
-                    
+
                     // Update status
                     setModelStatus(prev => ({
                         ...prev,
                         status: data.status as any
                     }));
-                    
+
                     // If training is completed, get final metrics and stop polling
                     if (data.status === "completed") {
                         console.log("Training completed! Fetching final metrics...");
-                        
+
                         // Get final history
                         const historyResponse = await fetch(
-                            `${import.meta.env.VITE_API_BASE_URL}/fl-training/history/${sessionId}`
+                            `${import.meta.env.VITE_API_BASE_URL}/fl-training/history/${sessionId}`,
+                            { headers: API_HEADERS }
                         );
                         
                         if (historyResponse.ok) {
@@ -261,7 +272,7 @@ const ModelDashboard: React.FC = () => {
                 `${import.meta.env.VITE_API_BASE_URL}/fl-training/start`,
                 {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: API_HEADERS,
                     body: JSON.stringify({ num_rounds: 5, num_clients: 3 })
                 }
             );
@@ -292,7 +303,7 @@ const ModelDashboard: React.FC = () => {
         try {
             const response = await fetch(
                 `${import.meta.env.VITE_API_BASE_URL}/fl-training/cancel/${sessionId}`,
-                { method: 'POST' }
+                { method: 'POST', headers: API_HEADERS }
             );
 
             if (response.ok) {

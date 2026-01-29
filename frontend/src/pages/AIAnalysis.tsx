@@ -74,7 +74,12 @@ const AIAnalysis: React.FC = () => {
 
     const fetchModelInfo = async () => {
         try {
-            const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/prediction/model-info`);
+            const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/prediction/model-info`, {
+                headers: {
+                    'X-API-Key': import.meta.env.VITE_API_KEY || 'ckd-local-dev-key-2024',
+                    'ngrok-skip-browser-warning': 'true',
+                },
+            });
             if (response.ok) {
                 const data = await response.json();
                 setModelInfo(data);
@@ -125,6 +130,10 @@ const AIAnalysis: React.FC = () => {
 
             const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/prediction/analyze-scan`, {
                 method: 'POST',
+                headers: {
+                    'X-API-Key': import.meta.env.VITE_API_KEY || 'ckd-local-dev-key-2024',
+                    'ngrok-skip-browser-warning': 'true',
+                },
                 body: formData
             });
 

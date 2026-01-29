@@ -6,7 +6,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_community.vectorstores import Chroma
+from langchain_community.vectorstores import FAISS
 from langchain_community.embeddings import HuggingFaceEmbeddings
 
 from .llm_service import get_llm_service
@@ -35,7 +35,7 @@ class MedicalRAGChatbot:
         self.vector_store_base_dir.mkdir(exist_ok=True)
         
         # Store active vector stores and conversation histories per patient
-        self.patient_vector_stores: Dict[str, Chroma] = {}
+        self.patient_vector_stores: Dict[str, FAISS] = {}
         self.patient_conversation_history: Dict[str, List[Dict]] = {}
         
         # Track the most recently uploaded document per patient
@@ -45,19 +45,25 @@ class MedicalRAGChatbot:
         # Format: {patient_id: [{filename, upload_timestamp, index, text_preview}, ...]}
         self.patient_document_registry: Dict[str, List[Dict]] = {}
     
-    def _get_patient_vector_store(self, patient_id: str) -> Chroma:
+    def _get_patient_vector_store(self, patient_id: str) -> Optional[FAISS]:
         """Get or create patient-specific vector store"""
         if patient_id not in self.patient_vector_stores:
             patient_dir = self.vector_store_base_dir / f"patient_{patient_id}"
             patient_dir.mkdir(exist_ok=True)
-            
-            self.patient_vector_stores[patient_id] = Chroma(
-                persist_directory=str(patient_dir),
-                embedding_function=self.embeddings_model,
-                collection_name=f"patient_{patient_id}_docs"
-            )
-        
-        return self.patient_vector_stores[patient_id]
+
+            index_file = patient_dir / "index.faiss"
+            if index_file.exists():
+                # Load existing FAISS index
+                self.patient_vector_stores[patient_id] = FAISS.load_local(
+                    str(patient_dir),
+                    self.embeddings_model,
+                    allow_dangerous_deserialization=True
+                )
+            else:
+                # Will be created when first document is added
+                return None
+
+        return self.patient_vector_stores.get(patient_id)
     
     def _get_patient_conversation_history(self, patient_id: str) -> List[Dict]:
         """Get or create patient-specific conversation history"""
@@ -230,10 +236,28 @@ class MedicalRAGChatbot:
             self.patient_latest_document[patient_id] = doc_entry
             
             print(f"[RAG] Registered document #{doc_index}: {filename} for patient {patient_id}")
-            
-            # Add to vector store
-            vector_store.add_texts(texts=chunks, metadatas=metadatas)
-            
+
+            # Get patient directory for FAISS
+            patient_dir = self.vector_store_base_dir / f"patient_{patient_id}"
+            patient_dir.mkdir(exist_ok=True)
+
+            # Add to vector store (create or update)
+            vector_store = self._get_patient_vector_store(patient_id)
+            if vector_store is None:
+                # Create new FAISS index
+                vector_store = FAISS.from_texts(
+                    texts=chunks,
+                    embedding=self.embeddings_model,
+                    metadatas=metadatas
+                )
+                self.patient_vector_stores[patient_id] = vector_store
+            else:
+                # Add to existing FAISS index
+                vector_store.add_texts(texts=chunks, metadatas=metadatas)
+
+            # Save FAISS index to disk
+            vector_store.save_local(str(patient_dir))
+
             print(f"[RAG] Added {len(chunks)} chunks from {filename} ({file_type}) to patient {patient_id}'s store")
             
             return {
@@ -258,16 +282,19 @@ class MedicalRAGChatbot:
         Search patient-specific documents for relevant information.
         - Always prioritizes the most recently uploaded document by default
         - Can reference specific documents by number (first, second) or by name
-        
+
         Args:
             patient_id: Patient identifier
             query: Search query
             k: Number of relevant chunks to retrieve
-        
+
         Returns:
             Concatenated relevant text from patient's documents
         """
         vector_store = self._get_patient_vector_store(patient_id)
+        if vector_store is None:
+            return "No documents have been uploaded yet. Please upload a medical report first."
+
         query_lower = query.lower()
         
         # Get patient's document registry
@@ -314,16 +341,18 @@ class MedicalRAGChatbot:
         if target_doc:
             print(f"[RAG] Searching {search_reason}: {target_doc['filename']}")
             try:
-                relevant_docs = vector_store.similarity_search(
-                    query, 
-                    k=k,
-                    filter={"source": target_doc['filename']}
-                )
-                
-                if relevant_docs:
+                # FAISS doesn't support filter, so we search more and filter manually
+                relevant_docs = vector_store.similarity_search(query, k=k * 3)
+                # Filter to only the target document
+                filtered_docs = [
+                    doc for doc in relevant_docs
+                    if doc.metadata.get('source') == target_doc['filename']
+                ][:k]
+
+                if filtered_docs:
                     context = f"[Document: {target_doc['filename']} - {search_reason}]\n\n"
                     context += "\n\n---\n\n".join([
-                        f"{doc.page_content}" for doc in relevant_docs
+                        f"{doc.page_content}" for doc in filtered_docs
                     ])
                     return context
             except Exception as e:
@@ -430,8 +459,10 @@ YOUR RESPONSE:"""
         """Get number of document chunks stored for patient"""
         try:
             vector_store = self._get_patient_vector_store(patient_id)
-            collection = vector_store._collection
-            return collection.count()
+            if vector_store is None:
+                return 0
+            # FAISS uses index.ntotal for count
+            return vector_store.index.ntotal
         except:
             return 0
     

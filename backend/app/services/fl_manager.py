@@ -82,8 +82,8 @@ class FLTrainingManager:
             # Start server with output going to console (not captured)
             print(f"[{session_id}] Starting server.py...", flush=True)
             server_process = subprocess.Popen(
-                [venv_python, "server.py"],
-                cwd="/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP",
+                [python_executable, "server.py"],
+                cwd=str(base_dir),
                 env={**os.environ, "FL_SESSION_ID": session_id},
                 # Don't capture output - let it go to console
                 stdout=None,
