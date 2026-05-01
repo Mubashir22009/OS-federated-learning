@@ -75,11 +75,15 @@ strategy = fl.server.strategy.FedAvg(
 
 # Start the server on your local machine
 if __name__ == "__main__":
-    print("🚀 FL Server starting on localhost:8080")
-    
+    # Read server address from environment variable (for distributed mode)
+    # Default to 127.0.0.1:8080 for local mode
+    server_address = os.getenv("FL_SERVER_ADDRESS", "127.0.0.1:8080")
+
+    print(f"🚀 FL Server starting on {server_address}")
+
     # Run federated learning
     history = fl.server.start_server(
-        server_address="0.0.0.0:8080",
+        server_address=server_address,
         config=ServerConfig(num_rounds=5),  # 5 rounds to see improvement
         strategy=strategy,
     )

@@ -35,8 +35,8 @@ else:
     print(f"{'='*60}\n")
 
 # Settings
-DATA_PATH = r"/home/ahmad/Desktop/haseeb_friend_project/CKD_FYP/CKDupdated-20260103T220128Z-3-001/CKDupdated" 
-CLIENT_ID = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+DATA_PATH = os.getenv("FL_DATA_PATH", "./backend/fl_data/CKDupdated")
+CLIENT_ID = int(os.getenv("FL_CLIENT_ID", sys.argv[1])) if len(sys.argv) > 1 else 0
 
 # --- 2. PATH VERIFICATION ---
 if not os.path.exists(DATA_PATH):
@@ -80,37 +80,42 @@ class FilteredDataset(torch.utils.data.Dataset):
         return image, new_label
 
 def load_data(partition_id):
-    """Load only 4 disease classes (ignore hospital directories)"""
+    """Load data from hospital partitions (hospital_1, hospital_2, hospital_3)"""
     disease_classes = ['Normal_up', 'cyst_up', 'stone_up', 'tumor_up']
-    
-    # Load all data including hospital dirs (we'll filter them out)
-    full_dataset = ImageFolder(root=DATA_PATH, transform=transform)
-    
+
+    # Hospital directories - each client gets a hospital
+    hospitals = ['hospital_1', 'hospital_2', 'hospital_3']
+    hospital_path = os.path.join(DATA_PATH, hospitals[partition_id])
+
+    if not os.path.exists(hospital_path):
+        print(f"❌ ERROR: Hospital path does not exist: {hospital_path}")
+        return None
+
+    print(f"\n📊 Dataset Info (Client {partition_id} - {hospitals[partition_id]}):")
+
+    # Load data from this hospital's directory
+    full_dataset = ImageFolder(root=hospital_path, transform=transform)
+
     # Create filtered dataset with only disease classes
     filtered_dataset = FilteredDataset(full_dataset, disease_classes)
-    
-    print(f"\n📊 Dataset Info (4 Disease Classes Only):")
+
     print(f"   Total samples: {len(filtered_dataset)}")
     print(f"   Classes: {disease_classes}")
-    
+
     # Count samples per class
     from collections import Counter
     class_counts = Counter(filtered_dataset.new_labels)
     for cls_idx, count in sorted(class_counts.items()):
         print(f"   Class {cls_idx} ({disease_classes[cls_idx]}): {count} samples")
-    
-    # Split into 3 partitions
-    total_len = len(filtered_dataset)
-    part_len = total_len // 3
-    lengths = [part_len, part_len, total_len - (part_len * 2)]
-    
-    silos = random_split(filtered_dataset, lengths, generator=torch.Generator().manual_seed(42))
-    local_data = silos[partition_id]
-    
-    print(f"\n   Client {partition_id} partition: {len(local_data)} samples (from {len(filtered_dataset)} total)\n")
-    
-    # Increase batch size for lighter model
-    return DataLoader(local_data, batch_size=16, shuffle=True, num_workers=0, pin_memory=True)
+
+    print(f"\n   Client {partition_id} ({hospitals[partition_id]}): {len(filtered_dataset)} samples\n")
+
+    if len(filtered_dataset) == 0:
+        print(f"⚠️ WARNING: No data found for client {partition_id}")
+        return None
+
+    # Load data directly without splitting (each client gets its hospital data)
+    return DataLoader(filtered_dataset, batch_size=16, shuffle=True, num_workers=0, pin_memory=True)
 
 # --- 4. MODEL SETUP ---
 # Model will be loaded on-demand and cleared after use
@@ -245,12 +250,16 @@ class CKDClient(NumPyClient):
 
 # --- 6. START CLIENT ---
 if __name__ == "__main__":
+    # Read server address from environment (for distributed mode)
+    # Default to 127.0.0.1:8080 for local mode
+    server_address = os.getenv("FL_SERVER_ADDRESS", "127.0.0.1:8080")
+
     print(f"🚀 Client {CLIENT_ID} connecting to FL Server...")
-    print(f"   Server: 127.0.0.1:8080")
+    print(f"   Server: {server_address}")
     print(f"   Device: {DEVICE}\n")
     try:
         start_client(
-            server_address="127.0.0.1:8080",
+            server_address=server_address,
             client=CKDClient().to_client(),
         )
     finally:

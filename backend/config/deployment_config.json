@@ -1,0 +1,17 @@
+{
+  "deployment_mode": "distributed",
+  "server_settings": {
+    "host": "127.0.0.1",
+    "port": 8080,
+    "advertise_address": "192.168.2.125:8080"
+  },
+  "clients": [
+    {
+      "id": 0,
+      "name": "gpu_client",
+      "server_address": "192.168.2.125:8080",
+      "data_partition": "hospital_1",
+      "device_type": "gpu"
+    }
+  ]
+}

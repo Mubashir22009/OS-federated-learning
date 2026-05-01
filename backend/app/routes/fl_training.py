@@ -140,11 +140,39 @@ async def get_fl_info():
             "start": "POST /api/fl-training/start",
             "status": "GET /api/fl-training/status/{session_id}",
             "history": "GET /api/fl-training/history/{session_id}",
+            "logs": "GET /api/fl-training/logs/{session_id}",
             "cancel": "POST /api/fl-training/cancel/{session_id}",
             "latest": "GET /api/fl-training/latest",
             "info": "GET /api/fl-training/info"
         }
     }
+
+
+@router.get("/logs/{session_id}")
+async def get_training_logs(session_id: str):
+    """
+    Get real-time training logs for a session
+
+    Returns:
+    - logs: Complete training log file with all output
+    - Can be called repeatedly to stream/tail logs
+    """
+    try:
+        logs = fl_manager.get_training_logs(session_id)
+
+        if logs is None:
+            raise HTTPException(status_code=404, detail=f"Logs not found for session {session_id}")
+
+        return {
+            "session_id": session_id,
+            "logs": logs,
+            "timestamp": datetime.utcnow().isoformat()
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting logs: {str(e)}")
 
 
 @router.get("/latest")

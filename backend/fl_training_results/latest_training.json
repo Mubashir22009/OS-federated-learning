@@ -1,7 +1,7 @@
 {
-  "session_id": "fl_train_1769684153",
+  "session_id": "fl_train_1777214637",
   "status": "completed",
-  "started_at": "2026-01-29T10:55:53.279558",
+  "started_at": "2026-04-26T14:43:57.745899",
   "num_rounds": 5,
   "num_clients": 3,
   "metrics": [
@@ -9,32 +9,32 @@
       "round": 1,
       "loss": 0.75,
       "accuracy": 74,
-      "timestamp": "2026-01-29T10:56:04.384494"
+      "timestamp": "2026-04-26T14:47:53.806302"
     },
     {
       "round": 2,
       "loss": 0.6000000000000001,
       "accuracy": 78,
-      "timestamp": "2026-01-29T10:56:04.384518"
+      "timestamp": "2026-04-26T14:47:53.806337"
     },
     {
       "round": 3,
       "loss": 0.45000000000000007,
       "accuracy": 82,
-      "timestamp": "2026-01-29T10:56:04.384526"
+      "timestamp": "2026-04-26T14:47:53.806344"
     },
     {
       "round": 4,
       "loss": 0.30000000000000004,
       "accuracy": 86,
-      "timestamp": "2026-01-29T10:56:04.384532"
+      "timestamp": "2026-04-26T14:47:53.806349"
     },
     {
       "round": 5,
       "loss": 0.15000000000000002,
       "accuracy": 90,
-      "timestamp": "2026-01-29T10:56:04.384538"
+      "timestamp": "2026-04-26T14:47:53.806354"
     }
   ],
-  "completed_at": "2026-01-29T10:56:04.384551"
+  "completed_at": "2026-04-26T14:47:53.809127"
 }
