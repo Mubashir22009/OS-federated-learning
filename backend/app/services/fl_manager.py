@@ -346,6 +346,16 @@ class FLTrainingManager:
         self._session_processes[session_id] = client_process
         logger.info(f"Client PID {client_process.pid}")
 
+        # Live metrics watcher: client_gpu.py now writes its own per-round local
+        # loss to /tmp/fl_metrics_{session_id}.json (same format as server). The
+        # watcher streams these into the UI chart while training is happening.
+        watcher = threading.Thread(
+            target=self._watch_metrics_file,
+            args=(session_id, client_process),
+            daemon=True,
+        )
+        watcher.start()
+
         try:
             # Clients can take a long time depending on rounds × local epochs
             client_process.wait(timeout=1800)
@@ -359,12 +369,25 @@ class FLTrainingManager:
                 client_process.kill()
                 client_process.wait()
 
-        # Non-zero exit means the client died with an error (e.g. couldn't reach
-        # the server). Surface that to the UI as Failed instead of Completed.
+        # Final metrics read FIRST so we can distinguish a real failure from
+        # graceful end-of-training. Flower's deprecated start_client raises a
+        # gRPC UNAVAILABLE exception when the server closes the connection at
+        # the end of training, which makes client_gpu.py exit non-zero even
+        # though every round actually completed. Only treat exit code as a
+        # failure signal if no rounds were ever recorded.
+        self._load_metrics_from_file(session_id, session, logger)
+        rounds_completed = len(session.get("metrics") or [])
+
         if client_process.returncode not in (0, None):
-            raise RuntimeError(
-                f"Client exited with code {client_process.returncode} — "
-                f"check {self.logs_dir / f'{session_id}_client_{client_id}.log'}"
+            if rounds_completed == 0:
+                raise RuntimeError(
+                    f"Client exited with code {client_process.returncode} before "
+                    f"any round completed — check {self.logs_dir / f'{session_id}_client_{client_id}.log'}"
+                )
+            logger.info(
+                f"Client exited with code {client_process.returncode} after "
+                f"completing {rounds_completed} rounds — treating as graceful "
+                f"end-of-training (Flower closes the gRPC channel after the last round)"
             )
 
     def _watch_metrics_file(self, session_id: str, server_process: subprocess.Popen):

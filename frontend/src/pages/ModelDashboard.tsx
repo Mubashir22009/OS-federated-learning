@@ -514,10 +514,10 @@ const ModelDashboard: React.FC = () => {
             icon: round === 0 ? 'cable' : 'sync',
             primary: round === 0
                 ? `Connecting to server at ${targetIp}:${port}…`
-                : 'Connected — local training in progress',
+                : `Local training round ${round}/${total} in progress`,
             sub: round === 0
                 ? 'Waiting for the first round to start'
-                : 'Loss/round metrics are aggregated and shown on the server device',
+                : 'Chart shows this client\'s local loss; the server aggregates across all clients',
         };
     };
 

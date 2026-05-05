@@ -11,6 +11,9 @@ from collections import OrderedDict
 import sys
 import os
 import gc
+import json
+from pathlib import Path
+from datetime import datetime
 
 
 # --- 1. DEVICE SELECTION (GPU if available, else CPU) ---
@@ -172,7 +175,35 @@ def cleanup_model():
             print(f"🧹 CPU Memory Cleaned\n")
 
 # --- 5. FL CLIENT ---
+def _save_local_round_metrics(session_id: str, round_num: int, avg_loss: float):
+    """Append this client's local per-round loss to the metrics file the
+    backend's metrics watcher polls. Mirrors the format server.py writes so
+    the UI's existing chart code works unchanged."""
+    try:
+        metrics_file = Path("/tmp") / f"fl_metrics_{session_id}.json"
+        if metrics_file.exists():
+            with open(metrics_file, "r") as f:
+                all_metrics = json.load(f)
+        else:
+            all_metrics = []
+        all_metrics.append({
+            "round": round_num,
+            "loss": float(avg_loss),
+            "clients": 1,  # this device only sees its own contribution
+            "timestamp": datetime.utcnow().isoformat(),
+        })
+        with open(metrics_file, "w") as f:
+            json.dump(all_metrics, f, indent=2)
+    except Exception as e:
+        print(f"⚠️ Error saving local round metrics: {e}")
+
+
 class CKDClient(NumPyClient):
+    def __init__(self):
+        super().__init__()
+        self._round = 0
+        self._session_id = os.getenv("FL_SESSION_ID", "default")
+
     def get_parameters(self, config):
         global model
         if model is None:
@@ -232,6 +263,10 @@ class CKDClient(NumPyClient):
                 else:
                     print(f"   Batch {i+1}/{len(train_loader)} | Loss: {loss.item():.4f}")
         avg_loss = total_loss / batch_count if batch_count > 0 else 0.0
+        # Persist per-round local loss so this device's UI can stream a chart.
+        # The server still aggregates across all clients separately.
+        self._round += 1
+        _save_local_round_metrics(self._session_id, self._round, avg_loss)
         print(f"\n✅ Training Round Complete")
         print(f"   Batches Processed: {batch_count}")
         print(f"   Avg Loss: {avg_loss:.4f}")

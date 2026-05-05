@@ -1,13 +1,46 @@
 {
-  "session_id": "fl_server_1777673538",
-  "role": "server",
+  "session_id": "fl_client_1777974054",
+  "role": "client",
   "status": "completed",
-  "started_at": "2026-05-01T22:12:18.378880",
+  "started_at": "2026-05-05T09:40:54.296632",
+  "started_at_ts": 1777974054.2966425,
+  "grace_period_seconds": 0,
   "num_rounds": 5,
   "num_clients": 2,
-  "connected_clients": 0,
-  "current_round": 0,
-  "metrics": [],
-  "server_address": "192.168.2.116:8080",
-  "completed_at": "2026-05-01T22:12:28.161075"
+  "connected_clients": 1,
+  "current_round": 5,
+  "metrics": [
+    {
+      "round": 1,
+      "loss": 0.8359229118524197,
+      "accuracy": 58.20385440737901,
+      "timestamp": "2026-05-05T09:42:09.585461"
+    },
+    {
+      "round": 2,
+      "loss": 0.30856119955103556,
+      "accuracy": 84.57194002244822,
+      "timestamp": "2026-05-05T09:43:34.133575"
+    },
+    {
+      "round": 3,
+      "loss": 0.14200044161790681,
+      "accuracy": 92.89997791910466,
+      "timestamp": "2026-05-05T09:45:07.192039"
+    },
+    {
+      "round": 4,
+      "loss": 0.06351607220671224,
+      "accuracy": 95,
+      "timestamp": "2026-05-05T09:46:28.058535"
+    },
+    {
+      "round": 5,
+      "loss": 0.046885237674937096,
+      "accuracy": 95,
+      "timestamp": "2026-05-05T09:47:56.945835"
+    }
+  ],
+  "server_address": "192.168.0.102:8080",
+  "completed_at": "2026-05-05T09:48:53.166627"
 }
