@@ -4,7 +4,7 @@ import { Card } from '../components/ui';
 
 interface ModelStatus {
     loaded: boolean;
-    status: 'idle' | 'training' | 'aggregating' | 'completed' | 'failed';
+    status: 'idle' | 'training' | 'aggregating' | 'completed' | 'failed' | 'cancelled';
     progress: number;
     currentRound?: number;
     totalRounds?: number;
@@ -20,14 +20,14 @@ interface TrainingHistory {
     timestamp: string;
 }
 
-interface FLTrainingSession {
-    session_id: string;
-    status: string;
-    progress: number;
-    current_round: number;
-    total_rounds: number;
-    num_clients: number;
-    metrics: any[];
+interface FLConfig {
+    device_role: 'server' | 'client';
+    client_id: number;
+    server_ip: string;
+    server_port: number;
+    num_rounds: number;
+    num_clients_expected: number;
+    local_ip: string;
 }
 
 // API headers for all requests
@@ -89,11 +89,108 @@ const ModelDashboard: React.FC = () => {
     const [trainingHistory, setTrainingHistory] = useState<TrainingHistory[]>([]);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [statusPollingInterval, setStatusPollingInterval] = useState<NodeJS.Timeout | null>(null);
+    const [flConfig, setFlConfig] = useState<FLConfig | null>(null);
+    const [serverIpInput, setServerIpInput] = useState('');
+    const [savingIp, setSavingIp] = useState(false);
+    const [ipSaveMsg, setIpSaveMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+    const [connectedClients, setConnectedClients] = useState(0);
+    const [expectedClients, setExpectedClients] = useState(0);
+    const [graceRemaining, setGraceRemaining] = useState(0);
+    const [liveLogs, setLiveLogs] = useState('');
+    const [showLogs, setShowLogs] = useState(true);
+    const logScrollRef = React.useRef<HTMLPreElement | null>(null);
 
     useEffect(() => {
         fetchModelStatus();
         loadTrainingHistory();
+        loadFlConfig();
     }, []);
+
+    const loadFlConfig = async () => {
+        try {
+            const response = await fetch(
+                `${import.meta.env.VITE_API_BASE_URL}/fl-training/config`,
+                { headers: API_HEADERS }
+            );
+            if (response.ok) {
+                const cfg: FLConfig = await response.json();
+                setFlConfig(cfg);
+                setExpectedClients(cfg.num_clients_expected);
+                // For server: pre-fill with auto-detected LAN IP.
+                // For client: pre-fill with last-saved server IP.
+                setServerIpInput(cfg.device_role === 'server' ? cfg.local_ip : cfg.server_ip);
+            }
+        } catch (error) {
+            console.error('Error loading FL config:', error);
+        }
+    };
+
+    // Strips terminal color escape codes so flwr's colored output renders cleanly
+    // in the <pre> log panel instead of leaking raw `\x1b[92m` sequences.
+    const stripAnsi = (s: string) => s.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '');
+
+    // Live log polling: fetches the relevant subprocess log every 1.5s while the
+    // panel is open and a session exists. Auto-scrolls to bottom on new content
+    // unless the user has scrolled up to read history.
+    useEffect(() => {
+        if (!showLogs || !sessionId) return;
+        let cancelled = false;
+        const fetchLogs = async () => {
+            try {
+                const r = await fetch(
+                    `${import.meta.env.VITE_API_BASE_URL}/fl-training/logs/${sessionId}`,
+                    { headers: API_HEADERS }
+                );
+                if (!r.ok || cancelled) return;
+                const data = await r.json();
+                setLiveLogs(stripAnsi(data.logs || ''));
+            } catch {
+                /* ignore — keep last value */
+            }
+        };
+        fetchLogs();
+        const interval = setInterval(fetchLogs, 1500);
+        return () => { cancelled = true; clearInterval(interval); };
+    }, [showLogs, sessionId, isTraining]);
+
+    // Auto-scroll the log <pre> to the bottom on each update, unless the user
+    // has scrolled up (within 80px of bottom = treat as "following").
+    useEffect(() => {
+        const el = logScrollRef.current;
+        if (!el) return;
+        const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (distanceFromBottom < 80) {
+            el.scrollTop = el.scrollHeight;
+        }
+    }, [liveLogs]);
+
+    const handleSaveServerIp = async () => {
+        if (!serverIpInput.trim()) return;
+        setSavingIp(true);
+        setIpSaveMsg(null);
+        try {
+            const response = await fetch(
+                `${import.meta.env.VITE_API_BASE_URL}/fl-training/config`,
+                {
+                    method: 'PATCH',
+                    headers: API_HEADERS,
+                    body: JSON.stringify({ server_ip: serverIpInput.trim() }),
+                }
+            );
+            if (response.ok) {
+                const cfg: FLConfig = await response.json();
+                setFlConfig(cfg);
+                setIpSaveMsg({ kind: 'ok', text: `Saved server IP: ${cfg.server_ip}` });
+            } else {
+                const err = await response.json().catch(() => ({}));
+                setIpSaveMsg({ kind: 'err', text: err.detail || 'Failed to save IP' });
+            }
+        } catch (error) {
+            setIpSaveMsg({ kind: 'err', text: 'Network error saving IP' });
+        } finally {
+            setSavingIp(false);
+        }
+    };
 
     const fetchModelStatus = async () => {
         try {
@@ -188,7 +285,7 @@ const ModelDashboard: React.FC = () => {
     };
 
     const pollTrainingStatus = (sessionId: string) => {
-        // Check every 5 seconds if training is complete
+        // Poll every 2s for live progress (server writes metrics file after each round)
         const interval = setInterval(async () => {
             try {
                 const response = await fetch(
@@ -198,11 +295,30 @@ const ModelDashboard: React.FC = () => {
                 if (response.ok) {
                     const data = await response.json();
 
-                    // Update status
+                    // Update live training status (round, connected clients, progress)
+                    setConnectedClients(data.connected_clients ?? 0);
+                    if (data.expected_clients) setExpectedClients(data.expected_clients);
+                    setGraceRemaining(data.grace_period_remaining ?? 0);
                     setModelStatus(prev => ({
                         ...prev,
-                        status: data.status as any
+                        status: data.status as any,
+                        progress: data.progress ?? prev.progress,
+                        currentRound: data.current_round ?? prev.currentRound,
+                        totalRounds: data.total_rounds ?? prev.totalRounds,
                     }));
+
+                    // Stream live metrics into the chart while training is running
+                    if (Array.isArray(data.metrics) && data.metrics.length > 0) {
+                        const live: TrainingHistory[] = data.metrics.map((m: any) => ({
+                            epoch: m.round,
+                            accuracy: m.accuracy,
+                            loss: m.loss,
+                            timestamp: m.timestamp,
+                        }));
+                        setTrainingHistory(live);
+                        const last = live[live.length - 1];
+                        setModelStatus(prev => ({ ...prev, accuracy: last.accuracy, loss: last.loss }));
+                    }
 
                     // If training is completed, get final metrics and stop polling
                     if (data.status === "completed") {
@@ -247,7 +363,12 @@ const ModelDashboard: React.FC = () => {
                             }
                         }
                         
-                        // Stop polling
+                        clearInterval(interval);
+                        setStatusPollingInterval(null);
+                        setIsTraining(false);
+                    } else if (data.status === "failed" || data.status === "cancelled") {
+                        // Stop polling on terminal non-success states too, otherwise the
+                        // loop spins forever when (e.g.) a client can't reach the server.
                         clearInterval(interval);
                         setStatusPollingInterval(null);
                         setIsTraining(false);
@@ -256,7 +377,7 @@ const ModelDashboard: React.FC = () => {
             } catch (error) {
                 console.error('Error polling training status:', error);
             }
-        }, 5000); // Check every 5 seconds
+        }, 2000); // Poll every 2s for live progress (matches server's per-round writes)
 
         setStatusPollingInterval(interval);
     };
@@ -264,29 +385,24 @@ const ModelDashboard: React.FC = () => {
     const handleTriggerTraining = async () => {
         try {
             setIsTraining(true);
-            setTrainingHistory([]);  // Clear previous history
+            setTrainingHistory([]);
+            setConnectedClients(0);
             setModelStatus(prev => ({ ...prev, status: 'training', progress: 0 }));
 
-            // Start FL training on backend
+            // Backend reads num_rounds / num_clients from deployment_config.json,
+            // so we don't override them here. Role (server vs client) is also
+            // pinned in the config — the device starts whichever process matches.
             const response = await fetch(
                 `${import.meta.env.VITE_API_BASE_URL}/fl-training/start`,
-                {
-                    method: 'POST',
-                    headers: API_HEADERS,
-                    body: JSON.stringify({ num_rounds: 5, num_clients: 3 })
-                }
+                { method: 'POST', headers: API_HEADERS, body: JSON.stringify({}) }
             );
 
             if (response.ok) {
                 const data = await response.json();
                 setSessionId(data.session_id);
                 localStorage.setItem('lastFLSessionId', data.session_id);
-                console.log('Training started with session ID:', data.session_id);
-                
-                // Start polling for status updates
                 pollTrainingStatus(data.session_id);
             } else {
-                console.error('Failed to start training');
                 setIsTraining(false);
                 setModelStatus(prev => ({ ...prev, status: 'failed' }));
             }
@@ -328,6 +444,92 @@ const ModelDashboard: React.FC = () => {
         return styles[status] || styles['idle'];
     };
 
+    /** Live phase banner contents (color, icon, primary + sub text). Returns null
+     * when there's nothing to surface (idle and never trained). */
+    const getLiveStatus = () => {
+        const role = flConfig?.device_role;
+        const port = flConfig?.server_port ?? 8080;
+        const round = modelStatus.currentRound ?? 0;
+        const total = modelStatus.totalRounds ?? flConfig?.num_rounds ?? 0;
+
+        if (modelStatus.status === 'completed') {
+            return {
+                tone: 'green' as const,
+                icon: 'check_circle',
+                primary: 'Training complete',
+                sub: trainingHistory.length > 0
+                    ? `Finished ${trainingHistory.length} round${trainingHistory.length === 1 ? '' : 's'} · final loss ${trainingHistory[trainingHistory.length - 1].loss.toFixed(4)}`
+                    : '',
+            };
+        }
+        if (modelStatus.status === 'failed') {
+            return {
+                tone: 'red' as const,
+                icon: 'error',
+                primary: 'Training failed',
+                sub: role === 'client'
+                    ? 'Could not reach the server. Verify the server IP and that the server has been started.'
+                    : 'Server exited without completing rounds. Check that clients connected.',
+            };
+        }
+        if (modelStatus.status === 'cancelled') {
+            return { tone: 'gray' as const, icon: 'cancel', primary: 'Training cancelled', sub: '' };
+        }
+        if (!isTraining) return null;
+
+        // Active training — derive sub-phase from round / connected counts.
+        if (role === 'server') {
+            const addr = `${flConfig?.local_ip ?? '0.0.0.0'}:${port}`;
+            // Grace period: server.py is sleeping before binding gRPC, giving
+            // clients time to start their subprocesses on their devices.
+            if (graceRemaining > 0) {
+                return {
+                    tone: 'yellow' as const,
+                    icon: 'timer',
+                    primary: `Grace period: starting in ${graceRemaining}s`,
+                    sub: `Tell client devices to click "Start as Client" now. Server will bind ${addr} when the timer ends.`,
+                };
+            }
+            if (round === 0) {
+                return {
+                    tone: 'yellow' as const,
+                    icon: 'hourglass_top',
+                    primary: `Server listening on ${addr}`,
+                    sub: connectedClients < expectedClients
+                        ? `Waiting for clients to connect (${connectedClients}/${expectedClients})`
+                        : 'All clients connected — starting first round…',
+                };
+            }
+            return {
+                tone: 'blue' as const,
+                icon: 'sync',
+                primary: `Round ${round}/${total} in progress`,
+                sub: `${connectedClients}/${expectedClients} client${expectedClients === 1 ? '' : 's'} reporting`,
+            };
+        }
+        // Client device
+        const targetIp = flConfig?.server_ip || serverIpInput;
+        return {
+            tone: 'blue' as const,
+            icon: round === 0 ? 'cable' : 'sync',
+            primary: round === 0
+                ? `Connecting to server at ${targetIp}:${port}…`
+                : 'Connected — local training in progress',
+            sub: round === 0
+                ? 'Waiting for the first round to start'
+                : 'Loss/round metrics are aggregated and shown on the server device',
+        };
+    };
+
+    const liveStatus = getLiveStatus();
+    const toneStyles: Record<string, { bar: string; bg: string; text: string; dot: string; iconColor: string }> = {
+        yellow: { bar: 'border-yellow-500', bg: 'bg-yellow-50 dark:bg-yellow-900/20', text: 'text-yellow-800 dark:text-yellow-200', dot: 'bg-yellow-500', iconColor: 'text-yellow-600 dark:text-yellow-400' },
+        blue: { bar: 'border-blue-500', bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-800 dark:text-blue-200', dot: 'bg-blue-500', iconColor: 'text-blue-600 dark:text-blue-400' },
+        green: { bar: 'border-green-500', bg: 'bg-green-50 dark:bg-green-900/20', text: 'text-green-800 dark:text-green-200', dot: 'bg-green-500', iconColor: 'text-green-600 dark:text-green-400' },
+        red: { bar: 'border-red-500', bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-800 dark:text-red-200', dot: 'bg-red-500', iconColor: 'text-red-600 dark:text-red-400' },
+        gray: { bar: 'border-gray-500', bg: 'bg-gray-50 dark:bg-gray-900/20', text: 'text-gray-800 dark:text-gray-200', dot: 'bg-gray-500', iconColor: 'text-gray-600 dark:text-gray-400' },
+    };
+
     const maxAccuracy = Math.max(...trainingHistory.map(h => h.accuracy), modelStatus.accuracy, 1); // Use 1 as minimum to avoid division by zero
 
     return (
@@ -342,11 +544,25 @@ const ModelDashboard: React.FC = () => {
                     {/* Header */}
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <h2 className="text-3xl font-black tracking-tight text-text-main dark:text-white">
                                     Model Dashboard
                                 </h2>
                                 <span className="px-2 py-0.5 rounded-full bg-primary/20 text-primary text-xs font-bold">FL</span>
+                                {flConfig && (
+                                    <span
+                                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                            flConfig.device_role === 'server'
+                                                ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                                                : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                                        }`}
+                                        title="This device's role is hardcoded in deployment_config.json"
+                                    >
+                                        {flConfig.device_role === 'server'
+                                            ? 'Role: Server'
+                                            : `Role: Client #${flConfig.client_id}`}
+                                    </span>
+                                )}
                             </div>
                             <p className="mt-2 text-text-sub dark:text-slate-400">
                                 Monitor and manage the Federated Learning kidney disease prediction model.
@@ -384,8 +600,14 @@ const ModelDashboard: React.FC = () => {
                                     <span className="material-symbols-outlined">domain</span>
                                 </div>
                                 <div>
-                                    <p className="text-2xl font-black text-text-main dark:text-white">{modelStatus.numClients}</p>
-                                    <p className="text-xs text-text-sub dark:text-slate-400">Hospitals</p>
+                                    <p className="text-2xl font-black text-text-main dark:text-white">
+                                        {flConfig?.device_role === 'server' && (isTraining || expectedClients > 0)
+                                            ? `${connectedClients}/${expectedClients}`
+                                            : (expectedClients || flConfig?.num_clients_expected || 0)}
+                                    </p>
+                                    <p className="text-xs text-text-sub dark:text-slate-400">
+                                        {flConfig?.device_role === 'server' ? 'Hospitals (connected)' : 'Hospitals (expected)'}
+                                    </p>
                                 </div>
                             </div>
                         </Card>
@@ -417,6 +639,38 @@ const ModelDashboard: React.FC = () => {
                                     </span>
                                 </div>
                             </div>
+
+                            {/* Live phase banner — explicitly tells the user what the system is doing
+                                right now (Listening / Waiting / Round N / Connected / Failed). */}
+                            {liveStatus && (() => {
+                                const t = toneStyles[liveStatus.tone];
+                                const animate = isTraining && (liveStatus.tone === 'yellow' || liveStatus.tone === 'blue');
+                                return (
+                                    <div className={`mb-6 rounded-xl border-l-4 ${t.bar} ${t.bg} px-4 py-3 flex items-start gap-3`}>
+                                        <div className="relative flex h-3 w-3 mt-1.5 shrink-0">
+                                            {animate && (
+                                                <span className={`absolute inline-flex h-full w-full rounded-full ${t.dot} opacity-60 animate-ping`} />
+                                            )}
+                                            <span className={`relative inline-flex rounded-full h-3 w-3 ${t.dot}`} />
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <span className={`material-symbols-outlined text-[18px] ${t.iconColor}`}>
+                                                    {liveStatus.icon}
+                                                </span>
+                                                <p className={`text-sm font-semibold ${t.text} break-words`}>
+                                                    {liveStatus.primary}
+                                                </p>
+                                            </div>
+                                            {liveStatus.sub && (
+                                                <p className={`text-xs mt-1 opacity-80 ${t.text}`}>
+                                                    {liveStatus.sub}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
 
                             {/* Simple Chart */}
                             <div className="mb-6">
@@ -533,6 +787,11 @@ const ModelDashboard: React.FC = () => {
                                     <div className="flex justify-between text-sm mb-2">
                                         <span className="text-text-sub dark:text-slate-400">
                                             Round {modelStatus.currentRound || trainingHistory.length}/{modelStatus.totalRounds || 5}
+                                            {flConfig?.device_role === 'server' && (
+                                                <span className="ml-2 text-xs">
+                                                    · Clients connected: {connectedClients}/{expectedClients}
+                                                </span>
+                                            )}
                                         </span>
                                         <span className="text-primary font-bold">{modelStatus.progress || 0}%</span>
                                     </div>
@@ -545,15 +804,70 @@ const ModelDashboard: React.FC = () => {
                                 </div>
                             )}
 
+                            {/* Distributed setup panel: server IP field + role-aware action button */}
+                            <div className="mb-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40">
+                                <div className="flex items-center justify-between mb-3">
+                                    <h4 className="text-sm font-semibold text-text-main dark:text-white">
+                                        Distributed Setup
+                                    </h4>
+                                    {flConfig && (
+                                        <span className="text-xs text-text-sub dark:text-slate-400">
+                                            This device: <span className="font-mono">{flConfig.local_ip}</span>
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="flex flex-col sm:flex-row gap-2 mb-2">
+                                    <input
+                                        type="text"
+                                        value={serverIpInput}
+                                        onChange={(e) => setServerIpInput(e.target.value)}
+                                        placeholder="Server IP (e.g. 192.168.10.107)"
+                                        className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-text-main dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-primary"
+                                        disabled={isTraining}
+                                    />
+                                    <button
+                                        onClick={handleSaveServerIp}
+                                        disabled={savingIp || isTraining || !serverIpInput.trim()}
+                                        className="px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-700 text-sm font-semibold text-text-main dark:text-white hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+                                    >
+                                        {savingIp ? 'Saving…' : 'Save IP'}
+                                    </button>
+                                </div>
+                                {ipSaveMsg && (
+                                    <p className={`text-xs mb-2 ${ipSaveMsg.kind === 'ok' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                        {ipSaveMsg.text}
+                                    </p>
+                                )}
+                                <p className="text-xs text-text-sub dark:text-slate-400">
+                                    {flConfig?.device_role === 'server'
+                                        ? 'Clients should enter this IP on their devices to connect.'
+                                        : 'Enter the server laptop\'s current LAN IP and Save before starting.'}
+                                </p>
+                            </div>
+
                             <button
                                 onClick={handleTriggerTraining}
-                                disabled={isTraining}
-                                className="w-full flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-4 text-sm font-semibold text-white shadow-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                disabled={
+                                    isTraining ||
+                                    !flConfig ||
+                                    (flConfig.device_role === 'client' && !serverIpInput.trim())
+                                }
+                                className={`w-full flex items-center justify-center gap-2 rounded-xl px-5 py-4 text-sm font-semibold text-white shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+                                    flConfig?.device_role === 'client'
+                                        ? 'bg-green-600 hover:bg-green-700'
+                                        : 'bg-primary hover:bg-primary/90'
+                                }`}
                             >
                                 <span className="material-symbols-outlined text-[20px]">
-                                    {isTraining ? 'sync' : 'model_training'}
+                                    {isTraining ? 'sync' : flConfig?.device_role === 'client' ? 'cable' : 'dns'}
                                 </span>
-                                {isTraining ? 'Training in Progress...' : 'Trigger Training'}
+                                {isTraining
+                                    ? (flConfig?.device_role === 'client' ? 'Connected — Training…' : 'Server Running — Training…')
+                                    : flConfig?.device_role === 'client'
+                                        ? `Start as Client #${flConfig.client_id}`
+                                        : flConfig?.device_role === 'server'
+                                            ? 'Start as Server'
+                                            : 'Loading…'}
                             </button>
                         </Card>
 
@@ -591,6 +905,45 @@ const ModelDashboard: React.FC = () => {
                             </div>
                         </Card>
                     </div>
+
+                    {/* Live training logs (tails the relevant subprocess log) */}
+                    <Card className="p-6">
+                        <div className="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 className="text-lg font-bold text-text-main dark:text-white">
+                                    Live Training Logs
+                                </h3>
+                                <p className="text-xs text-text-sub dark:text-slate-400 mt-1">
+                                    {flConfig?.device_role === 'server'
+                                        ? 'Server stdout — round summaries, per-client losses, Flower events.'
+                                        : `Client ${flConfig?.client_id ?? ''} stdout — per-batch training output.`}
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setShowLogs(s => !s)}
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-text-main dark:text-white text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                            >
+                                <span className="material-symbols-outlined text-[16px]">
+                                    {showLogs ? 'visibility_off' : 'visibility'}
+                                </span>
+                                {showLogs ? 'Hide' : 'Show'}
+                            </button>
+                        </div>
+                        {showLogs ? (
+                            sessionId ? (
+                                <pre
+                                    ref={logScrollRef}
+                                    className="bg-slate-950 text-slate-200 rounded-lg p-4 max-h-96 overflow-y-auto text-[11px] leading-relaxed font-mono whitespace-pre-wrap"
+                                >
+                                    {liveLogs || 'Waiting for output…'}
+                                </pre>
+                            ) : (
+                                <div className="bg-slate-50 dark:bg-slate-800/40 rounded-lg p-6 text-center text-sm text-text-sub dark:text-slate-400">
+                                    Start training to see live logs here.
+                                </div>
+                            )
+                        ) : null}
+                    </Card>
 
                     {/* Training History Table */}
                     <Card className="p-6">
