@@ -40,8 +40,14 @@ def load_fl_model():
         return False
     
     try:
-        # Create ResNet18 architecture (same as training)
-        model = timm.create_model("resnet18", pretrained=False, num_classes=4)
+        # Create DenseNet121 architecture (must match the federated training in
+        # client_gpu.py / server.py — otherwise load_state_dict will mismatch).
+        # Using torchvision (not timm) to dodge HuggingFace Hub 429s and to
+        # keep state-dict keys identical to what the clients/server use.
+        import torchvision.models as tv_models
+        import torch.nn as nn
+        model = tv_models.densenet121(weights=None)
+        model.classifier = nn.Linear(model.classifier.in_features, 4)
         
         # Load trained weights
         state_dict = torch.load(MODEL_PATH, map_location=DEVICE)
@@ -65,13 +71,17 @@ def load_fl_model():
     
 def preprocess_image(image_bytes: bytes):
     """
-    Preprocess uploaded image for model pr  ediction
+    Preprocess uploaded image for model prediction.
+    Must match the val_transform in client_gpu.py exactly (no augmentation,
+    ImageNet normalisation since the backbone uses ImageNet-pretrained weights).
     """
-    # Define transforms (MUST match training transforms)
     transform = transforms.Compose([
         transforms.Resize((224, 224)),
         transforms.ToTensor(),
-        transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])
+        transforms.Normalize(
+            mean=[0.485, 0.456, 0.406],
+            std=[0.229, 0.224, 0.225],
+        ),
     ])
     
     # Load image

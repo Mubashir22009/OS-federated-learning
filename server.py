@@ -1,13 +1,17 @@
 import flwr as fl
 from flwr.server import ServerConfig
 import torch
+import torch.nn as nn
 import timm
 import os
 import json
 import time
+import traceback
+from collections import OrderedDict
 from typing import List, Tuple, Dict, Optional
-from flwr.common import Metrics
+from flwr.common import Metrics, parameters_to_ndarrays
 from pathlib import Path
+import torchvision.models as tv_models
 
 # Track loss history across rounds
 loss_history = []
@@ -73,7 +77,72 @@ NUM_ROUNDS = int(os.getenv("FL_NUM_ROUNDS", "5"))
 # count is higher than the number actually connected (verified in practice).
 NUM_CLIENTS = int(os.getenv("FL_NUM_CLIENTS", "1"))
 
-strategy = fl.server.strategy.FedAvg(
+# Absolute path so the save works regardless of CWD when fl_manager spawns us.
+MODEL_SAVE_PATH = Path(__file__).resolve().parent / "backend" / "models" / "fl_trained_model.pth"
+
+
+def _build_save_model() -> nn.Module:
+    """Construct the same DenseNet121 architecture the clients train with.
+    Used only as a vehicle for loading aggregated weights and serialising them
+    to disk in standard torch state_dict format."""
+    m = tv_models.densenet121(weights=None)
+    m.classifier = nn.Linear(m.classifier.in_features, 4)
+    return m
+
+
+def _save_aggregated_parameters(parameters, round_num: int) -> bool:
+    """Convert flwr Parameters → ndarrays → torch state_dict → save to disk.
+
+    Robust to errors: catches mismatches and prints a clear diagnostic instead
+    of letting them silently bubble up as "no model file appeared".
+    Returns True on success.
+    """
+    try:
+        ndarrays = parameters_to_ndarrays(parameters)
+        m = _build_save_model()
+        keys = list(m.state_dict().keys())
+        if len(keys) != len(ndarrays):
+            print(
+                f"❌ Round {round_num}: parameter count mismatch — model has "
+                f"{len(keys)} keys but received {len(ndarrays)} arrays. "
+                f"Likely architecture skew between server.py and client_gpu.py."
+            )
+            return False
+        state_dict = OrderedDict({k: torch.tensor(v) for k, v in zip(keys, ndarrays)})
+        m.load_state_dict(state_dict, strict=True)
+        MODEL_SAVE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(m.state_dict(), MODEL_SAVE_PATH)
+        size_mb = MODEL_SAVE_PATH.stat().st_size / 1e6
+        print(f"💾 Round {round_num}: saved aggregated model → {MODEL_SAVE_PATH} ({size_mb:.1f} MB)")
+        return True
+    except Exception as e:
+        print(f"❌ Round {round_num}: failed to save aggregated model — {type(e).__name__}: {e}")
+        traceback.print_exc()
+        return False
+
+
+class FedAvgWithSave(fl.server.strategy.FedAvg):
+    """FedAvg that captures and persists the aggregated weights every round.
+
+    The previous code relied on `strategy._current_parameters`, a private attr
+    that modern Flower's FedAvg doesn't expose — so the save block silently
+    no-op'd and `fl_trained_model.pth` was never written (or was written as
+    random init). This subclass tees off `aggregate_fit`'s return value and
+    writes the model to disk per round, so even an interrupted run leaves a
+    usable checkpoint.
+    """
+
+    latest_parameters = None
+
+    def aggregate_fit(self, server_round, results, failures):
+        out = super().aggregate_fit(server_round, results, failures)
+        if out is not None and out[0] is not None:
+            FedAvgWithSave.latest_parameters = out[0]
+            _save_aggregated_parameters(out[0], server_round)
+        return out
+
+
+strategy = FedAvgWithSave(
     min_fit_clients=1,
     min_available_clients=1,
     min_evaluate_clients=1,
@@ -139,30 +208,25 @@ if __name__ == "__main__":
             print(f"Final Loss:   {loss_history[-1]['avg_loss']:.4f}")
         print("="*60)
     
-    # Create model and save for backend integrations
-    print("\n💾 Saving trained model for backend integration...")
-    
-    # Create the same model architecture (ResNet18)
-    # 4 classes: Normal_up, cyst_up, stone_up, tumor_up
-    model = timm.create_model("resnet18", pretrained=False, num_classes=4)
-    
-    # Get final aggregated parameters from strategy
-    if hasattr(strategy, '_current_parameters') and strategy._current_parameters:
-        parameters = strategy._current_parameters
-        params_dict = zip(model.state_dict().keys(), parameters)
-        state_dict = {k: torch.tensor(v) for k, v in params_dict}
-        model.load_state_dict(state_dict, strict=True)
-    
-    # Create models directory if it doesn't exist
-    os.makedirs("backend/models", exist_ok=True)
-    
-    # Save the model
-    model_path = "backend/models/fl_trained_model.pth"
-    torch.save(model.state_dict(), model_path)
-    
-    print(f"✅ Model saved to: {model_path}")
-    print(f"📦 Model ready for FastAPI integration!")
-    print("\n🔗 Next: Restart backend server to use trained model")
+    # Final save. Strategy.aggregate_fit already wrote a checkpoint after every
+    # round, so by here MODEL_SAVE_PATH should already exist with the latest
+    # weights. We re-save once more from `latest_parameters` purely as
+    # belt-and-suspenders (and to surface a clean success/failure message).
+    print("\n💾 Final model save...")
+    if FedAvgWithSave.latest_parameters is not None:
+        ok = _save_aggregated_parameters(
+            FedAvgWithSave.latest_parameters, round_num=len(loss_history)
+        )
+        if ok:
+            print(f"✅ Model ready at {MODEL_SAVE_PATH}")
+            print(f"📦 Backend will load it on next prediction request")
+            print("\n🔗 Next: Restart backend server (or hit any prediction endpoint) to use it")
+        else:
+            print("❌ Final save failed — see traceback above")
+    else:
+        print("❌ No aggregated parameters were captured during training.")
+        print("   This means no rounds completed (likely no clients actually connected).")
+        print(f"   Existing file at {MODEL_SAVE_PATH}: {MODEL_SAVE_PATH.exists()}")
     print("="*60)
 
 

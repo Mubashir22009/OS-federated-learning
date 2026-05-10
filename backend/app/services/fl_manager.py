@@ -26,6 +26,7 @@ def _default_config() -> Dict:
         "num_rounds": 5,
         "num_clients_expected": 2,
         "grace_period_seconds": 15,
+        "max_training_duration_seconds": 7200,  # 2 hours — generous upper bound
         "data_path": "./backend/fl_data/CKDupdated",
     }
 
@@ -213,6 +214,7 @@ class FLTrainingManager:
         server_ip = cfg.get("server_ip", "127.0.0.1")
         server_port = cfg.get("server_port", 8080)
         data_path = cfg.get("data_path", "./backend/fl_data/CKDupdated")
+        max_duration = int(cfg.get("max_training_duration_seconds", 7200))
 
         import sys
         python_executable = sys.executable
@@ -222,12 +224,14 @@ class FLTrainingManager:
                 self._run_as_server(
                     session_id, session, logger, python_executable,
                     server_port, num_rounds, num_clients,
+                    max_duration=max_duration,
                 )
             elif role == "client":
                 client_id = cfg.get("client_id", 0)
                 self._run_as_client(
                     session_id, session, logger, python_executable,
                     server_ip, server_port, client_id, data_path,
+                    max_duration=max_duration,
                 )
             else:
                 raise ValueError(f"Unknown device_role: {role!r} (expected 'server' or 'client')")
@@ -253,6 +257,7 @@ class FLTrainingManager:
         server_port: int,
         num_rounds: int,
         num_clients: int,
+        max_duration: int = 7200,
     ):
         """Spawn server.py bound to 0.0.0.0 and stream live metrics to the session."""
         server_env = os.environ.copy()
@@ -290,10 +295,10 @@ class FLTrainingManager:
         watcher.start()
 
         try:
-            server_process.wait(timeout=600)
+            server_process.wait(timeout=max_duration)
             logger.info(f"Server process exited (returncode={server_process.returncode})")
         except subprocess.TimeoutExpired:
-            logger.warning("Server timeout — terminating")
+            logger.warning(f"Server exceeded max_training_duration_seconds={max_duration} — terminating")
             server_process.terminate()
             try:
                 server_process.wait(timeout=10)
@@ -323,6 +328,7 @@ class FLTrainingManager:
         server_port: int,
         client_id: int,
         data_path: str,
+        max_duration: int = 7200,
     ):
         """Spawn client_gpu.py connecting to the configured server_ip."""
         client_env = os.environ.copy()
@@ -358,10 +364,10 @@ class FLTrainingManager:
 
         try:
             # Clients can take a long time depending on rounds × local epochs
-            client_process.wait(timeout=1800)
+            client_process.wait(timeout=max_duration)
             logger.info(f"Client process exited (returncode={client_process.returncode})")
         except subprocess.TimeoutExpired:
-            logger.warning("Client timeout — terminating")
+            logger.warning(f"Client exceeded max_training_duration_seconds={max_duration} — terminating")
             client_process.terminate()
             try:
                 client_process.wait(timeout=10)

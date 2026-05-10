@@ -50,75 +50,134 @@ subfolders = [f for f in os.listdir(DATA_PATH) if os.path.isdir(os.path.join(DAT
 print(f"✅ Dataset Found! Classes: {subfolders}\n")
 
 # --- 3. DATA LOADING ---
-transform = transforms.Compose([
+# ImageNet stats — required when using pretrained=True ImageNet weights, since
+# the conv stack expects inputs whitened to that distribution.
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
+
+# Runtime augmentation for the training split. Replaces the offline `_aug_*`
+# files (which leaked across train/val splits when applied at the file level).
+train_transform = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.RandomHorizontalFlip(),
+    transforms.RandomRotation(10),
+    transforms.ColorJitter(brightness=0.2, contrast=0.2),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+])
+
+# No augmentation on the val split — we want a stable per-round signal.
+val_transform = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
-    transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])
+    transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
 ])
 
 class FilteredDataset(torch.utils.data.Dataset):
-    """Custom dataset that filters to only disease classes"""
+    """Filters the underlying ImageFolder down to the disease classes we care
+    about, AND drops any file whose name contains `_aug_` (offline augmentation
+    artifacts). Augmentation now happens at runtime via the train_transform, so
+    keeping the offline copies just dilutes the dataset and risks leaking the
+    same original image across train/val under a random split."""
     def __init__(self, full_dataset, disease_classes):
         self.full_dataset = full_dataset
         self.disease_classes = disease_classes
         self.class_to_idx = {cls_name: idx for idx, cls_name in enumerate(disease_classes)}
-        
-        # Create mapping of filtered indices
+
         self.filtered_indices = []
         self.new_labels = []
-        
+
         for idx, (img_path, label) in enumerate(full_dataset.samples):
             class_name = full_dataset.classes[label]
-            if class_name in disease_classes:
-                self.filtered_indices.append(idx)
-                self.new_labels.append(self.class_to_idx[class_name])
-    
+            if class_name not in disease_classes:
+                continue
+            if "_aug_" in os.path.basename(img_path):
+                continue
+            self.filtered_indices.append(idx)
+            self.new_labels.append(self.class_to_idx[class_name])
+
     def __len__(self):
         return len(self.filtered_indices)
-    
+
     def __getitem__(self, idx):
         original_idx = self.filtered_indices[idx]
         image, _ = self.full_dataset[original_idx]
         new_label = self.new_labels[idx]
         return image, new_label
 
+
+class TransformDataset(torch.utils.data.Dataset):
+    """Wraps a torch Subset (or any indexable dataset that yields (PIL, label))
+    and applies a transform on top. Lets train and val splits share the same
+    underlying source dataset while using different per-split transforms."""
+    def __init__(self, subset, transform):
+        self.subset = subset
+        self.transform = transform
+
+    def __len__(self):
+        return len(self.subset)
+
+    def __getitem__(self, idx):
+        image, label = self.subset[idx]
+        return self.transform(image), label
+
 def load_data(partition_id):
-    """Load data from hospital partitions (hospital_1, hospital_2, hospital_3)"""
+    """Build train + val DataLoaders for this device.
+
+    Loads directly from DATA_PATH (each device's `deployment_config.json` points
+    its `data_path` at the hospital folder it owns — there's no longer a
+    `hospital_{partition_id}` subfolder lookup, since each physical device IS
+    one hospital). Filters out offline `_aug_*` files, then does an 80/20
+    seeded random split. Train split gets augmenting transforms; val split
+    gets plain transforms.
+
+    Returns (train_loader, val_loader) — both DataLoaders, or (None, None) on
+    missing data.
+    """
     disease_classes = ['Normal_up', 'cyst_up', 'stone_up', 'tumor_up']
 
-    # Hospital directories - each client gets a hospital
-    hospitals = ['hospital_1', 'hospital_2', 'hospital_3']
-    hospital_path = os.path.join(DATA_PATH, hospitals[partition_id])
+    if not os.path.exists(DATA_PATH):
+        print(f"❌ ERROR: Data path does not exist: {DATA_PATH}")
+        return None, None
 
-    if not os.path.exists(hospital_path):
-        print(f"❌ ERROR: Hospital path does not exist: {hospital_path}")
-        return None
+    print(f"\n📊 Dataset Info (Client {partition_id} — {DATA_PATH}):")
 
-    print(f"\n📊 Dataset Info (Client {partition_id} - {hospitals[partition_id]}):")
+    # Load the underlying ImageFolder WITHOUT a transform — transforms get
+    # applied per-split via TransformDataset wrappers below.
+    full_dataset = ImageFolder(root=DATA_PATH, transform=None)
 
-    # Load data from this hospital's directory
-    full_dataset = ImageFolder(root=hospital_path, transform=transform)
-
-    # Create filtered dataset with only disease classes
+    # Filter to the four disease classes and drop offline augmentations.
     filtered_dataset = FilteredDataset(full_dataset, disease_classes)
 
-    print(f"   Total samples: {len(filtered_dataset)}")
-    print(f"   Classes: {disease_classes}")
+    if len(filtered_dataset) == 0:
+        print(f"⚠️ WARNING: No data found at {DATA_PATH}")
+        return None, None
 
-    # Count samples per class
     from collections import Counter
     class_counts = Counter(filtered_dataset.new_labels)
+    print(f"   Total originals (after _aug_ filter): {len(filtered_dataset)}")
     for cls_idx, count in sorted(class_counts.items()):
         print(f"   Class {cls_idx} ({disease_classes[cls_idx]}): {count} samples")
 
-    print(f"\n   Client {partition_id} ({hospitals[partition_id]}): {len(filtered_dataset)} samples\n")
+    # Seeded 80/20 split — same split on every load so val is a stable signal.
+    train_size = int(0.8 * len(filtered_dataset))
+    val_size = len(filtered_dataset) - train_size
+    generator = torch.Generator().manual_seed(42)
+    train_subset, val_subset = random_split(
+        filtered_dataset, [train_size, val_size], generator=generator
+    )
 
-    if len(filtered_dataset) == 0:
-        print(f"⚠️ WARNING: No data found for client {partition_id}")
-        return None
+    train_ds = TransformDataset(train_subset, train_transform)
+    val_ds = TransformDataset(val_subset, val_transform)
+    print(f"   Split: {len(train_ds)} train / {len(val_ds)} val\n")
 
-    # Load data directly without splitting (each client gets its hospital data)
-    return DataLoader(filtered_dataset, batch_size=16, shuffle=True, num_workers=0, pin_memory=True)
+    train_loader = DataLoader(
+        train_ds, batch_size=16, shuffle=True, num_workers=0, pin_memory=True
+    )
+    val_loader = DataLoader(
+        val_ds, batch_size=16, shuffle=False, num_workers=0, pin_memory=True
+    )
+    return train_loader, val_loader
 
 # --- 4. MODEL SETUP ---
 # Model will be loaded on-demand and cleared after use
@@ -134,14 +193,30 @@ def initialize_model():
     if model is not None:
         cleanup_model()
     
-    print(f"📦 Loading ResNet18 to {DEVICE}...")
-    # Create model from scratch - no pretrained weights
-    # 4 classes: Normal_up, cyst_up, stone_up, tumor_up
-    model = timm.create_model("resnet18", pretrained=False, num_classes=4)
+    print(f"📦 Loading DenseNet121 (pretrained on ImageNet) to {DEVICE}...")
+    # Pretrained ImageNet weights transfer well to abdominal CT and remove the
+    # cold-start problem we had with random init. Adam(1e-4) is the standard
+    # fine-tuning recipe — much more stable than SGD(0.01) for transfer.
+    # 4 classes: Normal_up, cyst_up, stone_up, tumor_up.
+    #
+    # Using torchvision.models instead of timm here on purpose: timm pulls
+    # weights through HuggingFace Hub which rate-limits aggressively (HTTP 429
+    # on busy days). torchvision pulls from download.pytorch.org which is on a
+    # different CDN with much rarer 429s.
+    import torchvision.models as tv_models
+    try:
+        model = tv_models.densenet121(weights=tv_models.DenseNet121_Weights.IMAGENET1K_V1)
+        print(f"✅ Loaded ImageNet-pretrained weights")
+    except Exception as e:
+        print(f"⚠️  Could not download pretrained weights ({type(e).__name__}: {e})")
+        print(f"⚠️  Falling back to random init — training will be slower / less accurate")
+        model = tv_models.densenet121(weights=None)
+    # Replace the 1000-class ImageNet head with our 4-class disease head.
+    model.classifier = nn.Linear(model.classifier.in_features, 4)
     model = model.to(DEVICE)
     if DEVICE.type == "cuda":
         torch.backends.cudnn.benchmark = True
-    optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+    optimizer = optim.Adam(model.parameters(), lr=1e-4)
     criterion = nn.CrossEntropyLoss().to(DEVICE)
     if DEVICE.type == "cuda":
         print(f"✅ Model on GPU")
@@ -174,6 +249,35 @@ def cleanup_model():
         else:
             print(f"🧹 CPU Memory Cleaned\n")
 
+# Absolute path so save works regardless of CWD when fl_manager spawns us.
+# Same target path the server uses, so prediction.py on this same device can
+# pick up whichever role (server or client) wrote the file last.
+MODEL_SAVE_PATH = Path(__file__).resolve().parent / "backend" / "models" / "fl_trained_model.pth"
+
+
+def _save_local_model(round_num=None):
+    """Persist the current global model's state_dict so this device's
+    prediction backend can load it. Called per round at end of evaluate()
+    (when the just-aggregated parameters are loaded into the model) and once
+    more from __main__'s finally block before cleanup_model() releases the
+    model. Mirrors what server.py does on the parent device — every node ends
+    the run with its own copy of the trained model."""
+    global model
+    if model is None:
+        print("⚠️  No model in memory to save")
+        return False
+    try:
+        MODEL_SAVE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(model.state_dict(), MODEL_SAVE_PATH)
+        size_mb = MODEL_SAVE_PATH.stat().st_size / 1e6
+        suffix = f" (round {round_num})" if round_num is not None else ""
+        print(f"💾 Saved local model{suffix} → {MODEL_SAVE_PATH} ({size_mb:.1f} MB)")
+        return True
+    except Exception as e:
+        print(f"❌ Failed to save local model: {type(e).__name__}: {e}")
+        return False
+
+
 # --- 5. FL CLIENT ---
 def _save_local_round_metrics(session_id: str, round_num: int, avg_loss: float):
     """Append this client's local per-round loss to the metrics file the
@@ -203,6 +307,12 @@ class CKDClient(NumPyClient):
         super().__init__()
         self._round = 0
         self._session_id = os.getenv("FL_SESSION_ID", "default")
+        # Build train/val loaders once at startup — the underlying ImageFolder
+        # walk is the slow part and we want to pay it exactly once, not per
+        # round inside fit().
+        self._train_loader, self._val_loader = load_data(CLIENT_ID)
+        if self._train_loader is None:
+            raise RuntimeError(f"No data available at {DATA_PATH}")
 
     def get_parameters(self, config):
         global model
@@ -232,10 +342,8 @@ class CKDClient(NumPyClient):
         if model is None or optimizer is None or criterion is None:
             raise RuntimeError("Model, optimizer, or criterion not initialized!")
         self.set_parameters(parameters)
-        train_loader = load_data(CLIENT_ID)
-        # Verify data loaded correctly
-        # DataLoader's .dataset is a Subset, which is Sized
-        print(f"📊 Training data: {len(train_loader.dataset) if hasattr(train_loader, 'dataset') else 'unknown'} samples, {len(train_loader)} batches")
+        train_loader = self._train_loader
+        print(f"📊 Training data: {len(train_loader.dataset)} samples, {len(train_loader)} batches")
         model.train()
         print(f"\n{'='*60}")
         print(f"🏃 Client {CLIENT_ID} Training on {DEVICE}")
@@ -279,9 +387,39 @@ class CKDClient(NumPyClient):
         return final_params, dataset_size, {"loss": avg_loss}
 
     def evaluate(self, parameters, config):
-        # Quick evaluation without full model load
-        # Return types: float, int, dict[str, Scalar]
-        return 0.0, 10, {"accuracy": 0.95}
+        """Honest validation pass on this client's held-out 20% split.
+
+        Loads the just-aggregated weights, runs a no-grad forward pass over
+        val_loader, and returns (avg_loss, num_samples, {accuracy}).
+        Replaces the previous hardcoded `{"accuracy": 0.95}` placeholder so
+        per-round metrics actually reflect generalisation, not memorisation.
+        """
+        global model, criterion
+        if model is None or criterion is None:
+            initialize_model()
+        if model is None or criterion is None:
+            raise RuntimeError("Model or criterion not initialized!")
+        self.set_parameters(parameters)
+        model.eval()
+        total_loss, correct, total = 0.0, 0, 0
+        with torch.no_grad():
+            for images, labels in self._val_loader:
+                images = images.to(DEVICE, non_blocking=True) if DEVICE.type == "cuda" else images.to(DEVICE)
+                labels = labels.to(DEVICE, non_blocking=True) if DEVICE.type == "cuda" else labels.to(DEVICE)
+                outputs = model(images)
+                total_loss += criterion(outputs, labels).item() * labels.size(0)
+                correct += (outputs.argmax(1) == labels).sum().item()
+                total += labels.size(0)
+        avg_loss = total_loss / total if total else 0.0
+        accuracy = correct / total if total else 0.0
+        print(f"🧪 Eval: loss={avg_loss:.4f} acc={accuracy*100:.2f}% on {total} val samples")
+        # `parameters` here are the freshly-aggregated round-N weights from the
+        # server. We just loaded them into `model`, so saving now persists the
+        # latest global model on this device. Every round is an eager save —
+        # robust to a crash at end-of-training (which Flower's deprecated
+        # start_client throws via gRPC UNAVAILABLE).
+        _save_local_model(round_num=self._round)
+        return avg_loss, total, {"accuracy": accuracy}
 
 # --- 6. START CLIENT ---
 if __name__ == "__main__":
@@ -298,7 +436,12 @@ if __name__ == "__main__":
             client=CKDClient().to_client(),
         )
     finally:
-        # Ensure cleanup on exit
+        # Final save BEFORE cleanup_model() drops the model from memory. The
+        # per-round saves in evaluate() should already have written the latest
+        # weights, but doing one more ensures we always end with a complete
+        # checkpoint on disk — even if Flower bailed out before evaluate()
+        # ran on the very last round.
+        _save_local_model(round_num="final")
         print(f"\n{'='*60}")
         print(f"🔚 Client {CLIENT_ID} Shutting Down")
         print(f"{'='*60}")
